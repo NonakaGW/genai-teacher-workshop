@@ -22,7 +22,7 @@
   };
   const videos={3:{title:'オープニングCM',path:'./media/opening.mp4'},93:{title:'Gemini Notebookの動画解説',path:'./media/notebook.mp4'}};
   const copyIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
-  let active='slides', currentPage=1, currentTool='seating', seatMode='public', currentPrompt='s5-1', zoom=false, answerShown=false, toastTimer, pageListOpen=false, lastSection='', dialogReturnFocus=null;
+  let active='slides', currentPage=1, currentTool='seating', seatMode='public', currentPrompt='s5-1', zoom=false, answerShown=false, toastTimer, pageListOpen=false, lastSection='', dialogReturnFocus=null, dialogMode=null;
   const external=(url,label,cls='btn btn-outline')=>'<a class="'+cls+'" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+' <span aria-hidden="true">↗</span></a>';
   const button=(label,attrs='',cls='btn btn-outline')=>'<button type="button" class="'+cls+'" '+attrs+'>'+label+'</button>';
   const header=(title,desc,actions='')=>'<div class="page-head"><div><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div><div class="page-head-actions">'+actions+'</div></div>';
@@ -65,7 +65,7 @@
   }
   function pageList(){
     const sec=section(currentPage);
-    return Array.from({length:sec.end-sec.start+1},(_,i)=>sec.start+i).map(n=>'<button type="button" class="thumb-btn '+(n===currentPage?'selected':'')+'" data-page="'+n+'" '+(n===currentPage?'aria-current="true"':'')+'><img src="'+img(n)+'" loading="lazy" decoding="async" width="1280" height="720" alt=""><span class="thumb-caption"><b>'+n+'</b><span>'+esc(slides[n-1].title)+'</span></span></button>').join('')
+    return Array.from({length:sec.end-sec.start+1},(_,i)=>sec.start+i).map(n=>'<button type="button" class="thumb-btn '+(n===currentPage?'selected':'')+'" data-page="'+n+'" '+(n===currentPage?'aria-current="true"':'')+'><span class="thumb-image"><img src="'+img(n)+'" loading="lazy" decoding="async" width="1280" height="720" alt=""></span><span class="thumb-caption"><b>'+n+'</b><span>'+esc(slides[n-1].title)+'</span></span></button>').join('')
   }
   function renderSlides(){
     const s=slides[currentPage-1],sec=section(currentPage);
@@ -73,7 +73,7 @@
     view.innerHTML=header('研修スライド','講義中に手元で資料を確認できます。SECTIONまたはページ番号から移動してください。','<span class="count-chip">全 '+slides.length+' ページ</span>')+
       sectionSelect()+
       '<div class="layout"><aside class="side" aria-label="研修の目次"><h2 class="side-heading">SECTION一覧</h2>'+secList()+'</aside><section class="content"><div class="panel viewer-panel">'+
-      '<div class="viewer-top"><div class="slide-meta"><span class="slide-section">'+(sec.id==='op'?'OP':('SECTION '+sec.n))+'　'+esc(sec.name)+'</span><span class="slide-title" id="slide-title">P.'+currentPage+'　'+esc(s.title)+'</span></div><div class="viewer-utils">'+button(zoom?'縮小':'拡大','id="zoom" aria-pressed="'+zoom+'"')+button('大画面','id="full-slide"','btn btn-outline desktop-only')+'</div></div>'+
+      '<div class="viewer-top"><div class="slide-meta"><span class="slide-section">'+(sec.id==='op'?'OP':('SECTION '+sec.n))+'　'+esc(sec.name)+'</span><span class="slide-title" id="slide-title">P.'+currentPage+'　'+esc(s.title)+'</span></div><div class="viewer-utils">'+button(zoom?'縮小':'拡大','id="zoom" aria-pressed="'+zoom+'"')+button('大画面','id="full-slide"','btn btn-outline')+'</div></div>'+
       '<div class="stage '+(zoom?'zoom':'fit')+'" id="stage" tabindex="0" aria-label="スライド表示、拡大時はスクロールできます"><div class="slide-wrap"><img id="slide-img" src="'+img(currentPage)+'" alt="資料 '+currentPage+'ページ：'+esc(s.title)+'" width="1280" height="720" draggable="false">'+(currentPage===31&&!answerShown?'<div class="answer-cover" aria-hidden="true">答えは講師の説明後に確認しましょう</div>':'')+'</div></div>'+
       '<div class="progress-track" role="progressbar" aria-label="スライドの進捗" aria-valuemin="1" aria-valuemax="'+slides.length+'" aria-valuenow="'+currentPage+'"><span style="width:'+currentPage/slides.length*100+'%"></span></div>'+
       '<div class="viewer-controls"><div class="nav-buttons">'+button('← 前へ','id="prev" '+(currentPage===1?'disabled':''))+button('次へ →','id="next" '+(currentPage===slides.length?'disabled':''),'btn btn-primary')+'</div>'+
@@ -143,15 +143,60 @@
     if(success){const prev=button.innerHTML;button.innerHTML='✓ コピー済み';button.classList.add('copied');showToast('コピーしました。Geminiに貼り付けてください。');setTimeout(()=>{if(button.isConnected){button.innerHTML=prev;button.classList.remove('copied')}},1700)}
     else{showToast('コピーできませんでした。文章を選択してコピーしてください。'); const text=button.closest('.prompt-block')?.querySelector('pre');if(text){const range=document.createRange();range.selectNodeContents(text);const selection=getSelection();selection.removeAllRanges();selection.addRange(range)}}
   }
-  const dialog=$('#media-dialog'), stage=$('#media-stage');
-  function openDialog(title,content){dialogReturnFocus=document.activeElement;$('#media-title').textContent=title;stage.innerHTML=content;if(dialog.showModal)dialog.showModal();else dialog.setAttribute('open','');$('#close-media').focus()}
-  function closeDialog(){if(dialog.close&&dialog.open)dialog.close();else {dialog.removeAttribute('open');stage.innerHTML='';dialogReturnFocus?.focus()}}
+  const dialog=$('#media-dialog'), stage=$('#media-stage'), dialogControls=$('#slide-dialog-controls');
+  function openDialog(mode,title,content){
+    dialogReturnFocus=document.activeElement;
+    dialogMode=mode;
+    dialog.classList.toggle('slide-dialog',mode==='slide');
+    dialogControls.hidden=mode!=='slide';
+    $('#media-title').textContent=title;
+    stage.innerHTML=content;
+    if(mode==='slide')refreshSlideDialog();
+    if(!dialog.open){if(dialog.showModal)dialog.showModal();else dialog.setAttribute('open','')}
+    $('#close-media').focus();
+  }
+  function afterDialogClose(){
+    const previousMode=dialogMode;
+    dialogMode=null;
+    stage.innerHTML='';
+    dialogControls.hidden=true;
+    dialog.classList.remove('slide-dialog');
+    const returnFocus=dialogReturnFocus?.isConnected?dialogReturnFocus:
+      previousMode==='slide'?$('#full-slide'):$('#play-video');
+    dialogReturnFocus=null;
+    returnFocus?.focus();
+  }
+  function closeDialog(){
+    if(dialog.close&&dialog.open)dialog.close();
+    else {dialog.removeAttribute('open');afterDialogClose()}
+  }
   $('#close-media').onclick=closeDialog;
-  dialog.addEventListener('close',()=>{stage.innerHTML='';dialogReturnFocus?.focus()});
+  dialog.addEventListener('close',afterDialogClose);
   dialog.addEventListener('click',e=>{if(e.target===dialog)closeDialog()});
-  function openVideo(n){const v=videos[n];openDialog(v.title,'<video src="'+esc(v.path)+'" controls playsinline preload="metadata" aria-label="'+esc(v.title)+'"></video>')}
+  function openVideo(n){
+    const v=videos[n];
+    openDialog('video',v.title,'<video src="'+esc(v.path)+'" controls playsinline preload="metadata" aria-label="'+esc(v.title)+'"></video>');
+  }
+  function refreshSlideDialog(){
+    const s=slides[currentPage-1];
+    $('#media-title').textContent='P.'+currentPage+'　'+s.title;
+    stage.innerHTML='<div class="slide-wrap"><img src="'+img(currentPage)+'" alt="資料 '+currentPage+'ページ：'+esc(s.title)+'" width="1280" height="720" draggable="false">'+(currentPage===31&&!answerShown?'<div class="answer-cover" aria-hidden="true">答えは講師の説明後に確認しましょう</div>':'')+'</div>';
+    $('#dialog-page-count').textContent=currentPage+' / '+slides.length;
+    $('#dialog-prev').disabled=currentPage===1;
+    $('#dialog-next').disabled=currentPage===slides.length;
+    const answer=$('#dialog-answer');
+    answer.hidden=currentPage!==31;
+    answer.textContent=answerShown?'答えを隠す':'答えを見る';
+  }
+  $('#dialog-prev').onclick=()=>gotoPage(currentPage-1);
+  $('#dialog-next').onclick=()=>gotoPage(currentPage+1);
+  $('#dialog-answer').onclick=()=>{
+    if(currentPage!==31)return;
+    answerShown=!answerShown;
+    render(false);
+  };
   function openSlide(){
-    openDialog('P.'+currentPage+'　'+slides[currentPage-1].title,'<div class="slide-wrap"><img src="'+img(currentPage)+'" alt="'+esc(slides[currentPage-1].title)+'">'+(currentPage===31&&!answerShown?'<div class="answer-cover" aria-hidden="true">答えは講師の説明後に確認しましょう</div>':'')+'</div>')
+    openDialog('slide','', '');
   }
   function render(scrollToCard=true){
     const r=route(),previous=active,previousPrompt=currentPrompt;active=r.mode;
@@ -159,6 +204,7 @@
     else if(active==='tools'){currentTool=r.id;seatMode=r.sub;renderTools()}
     else {currentPrompt=r.id;const differentGroup=groupOf(previousPrompt).id!==groupOf(currentPrompt).id;renderPrompts(scrollToCard);if(scrollToCard&&differentGroup&&currentPrompt===groupOf(currentPrompt).exercises[0].id)window.scrollTo({top:0,behavior:'instant'});else if(scrollToCard&&!differentGroup&&currentPrompt!==previousPrompt&&currentPrompt===groupOf(currentPrompt).exercises[0].id)requestAnimationFrame(()=>document.getElementById(currentPrompt)?.scrollIntoView({block:'start'}))}
     navState();
+    if(dialog.open&&dialogMode==='slide'){if(active==='slides')refreshSlideDialog();else closeDialog()}
     if(previous!==active){window.scrollTo({top:0,behavior:'instant'});if(active==='prompts'&&scrollToCard&&currentPrompt!==groupOf(currentPrompt).exercises[0].id)requestAnimationFrame(()=>document.getElementById(currentPrompt)?.scrollIntoView({block:'start'}))}
   }
   view.addEventListener('click',e=>{
@@ -170,7 +216,8 @@
     if(b.dataset.copy){copyFrom(b);return}
   });
   document.addEventListener('keydown',e=>{
-    if(active!=='slides'||dialog.open||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)||document.activeElement?.isContentEditable)return;
+    if(active!=='slides'||(dialog.open&&dialogMode!=='slide')||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)||document.activeElement?.isContentEditable)return;
+    if(dialog.open&&dialogMode==='slide'&&e.key==='Escape'&&!dialog.showModal){e.preventDefault();closeDialog();return}
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();gotoPage(currentPage+(e.key==='ArrowLeft'?-1:1))}
   });
   window.addEventListener('hashchange',()=>render(true));

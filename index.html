@@ -7,9 +7,9 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#182f46">
   <title>生成AI研修 | サポートページ</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=2">
   <script src="./data.js" defer></script>
-  <script src="./app.js" defer></script>
+  <script src="./app.js?v=2" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>
@@ -35,6 +35,15 @@
   <dialog id="media-dialog" class="media-dialog" aria-labelledby="media-title">
     <div class="dialog-header"><h2 id="media-title">動画</h2><button class="btn btn-outline" id="close-media">閉じる <span aria-hidden="true">×</span></button></div>
     <div class="dialog-stage" id="media-stage"></div>
+    <div class="slide-dialog-controls" id="slide-dialog-controls" hidden>
+      <div class="dialog-nav">
+        <button type="button" class="btn btn-outline" id="dialog-prev" aria-label="前のページ">← 前へ</button>
+        <span id="dialog-page-count" class="dialog-page-count" aria-live="polite"></span>
+        <button type="button" class="btn btn-primary" id="dialog-next" aria-label="次のページ">次へ →</button>
+      </div>
+      <button type="button" class="btn btn-outline" id="dialog-answer" hidden>答えを見る</button>
+      <span class="dialog-key-hint">← → キーで移動・Escキーで閉じる</span>
+    </div>
   </dialog>
 </body>
 </html>

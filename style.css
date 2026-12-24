@@ -81,13 +81,15 @@ main{max-width:1680px;width:100%;margin:0 auto;padding:30px 32px 42px;flex:1}
 .pages-panel summary::-webkit-details-marker{display:none}
 .pages-panel summary::after{content:"＋";color:var(--teal)}
 .pages-panel[open] summary::after{content:"−"}
-.thumb-list{border-top:1px solid var(--line);padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}
-.thumb-btn{display:flex;flex-direction:column;align-items:stretch;text-align:left;background:white;border:1px solid var(--line);border-radius:9px;padding:5px;gap:5px;min-width:0}
+.thumb-list{border-top:1px solid var(--line);padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;align-items:start}
+.thumb-btn{display:flex;flex-direction:column;align-items:stretch;text-align:left;background:white;border:1px solid var(--line);border-radius:9px;padding:5px;gap:5px;min-width:0;width:100%;height:auto;min-height:0;align-self:start;overflow:hidden}
 .thumb-btn.selected{border:2px solid var(--teal);padding:4px;background:#edf6f6}
 .thumb-btn:hover{background:#f1f6f7}
-.thumb-btn img{width:100%;aspect-ratio:16/9;border:1px solid #e7edf0;object-fit:contain;background:#eef3f6;border-radius:5px}
+.thumb-image{display:block;position:relative;width:100%;aspect-ratio:16/9;flex:none;overflow:hidden;border:1px solid #e7edf0;background:#eef3f6;border-radius:5px}
+.thumb-image img{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:100%;object-fit:contain}
 .thumb-caption{display:flex;gap:5px;font-size:11px;line-height:1.45;padding:3px 3px 5px}
-.thumb-caption b{color:var(--teal-dark)}
+.thumb-caption b{color:var(--teal-dark);flex:none}
+.thumb-caption>span{min-width:0;overflow-wrap:anywhere}
 .site-footer{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);max-width:1680px;width:100%;margin:0 auto;padding:16px 32px;font-size:11px;color:#647986}
 .notice{display:flex;gap:10px;background:#edf5f6;border:1px solid #d0e3e4;color:#335b64;border-radius:10px;padding:11px 14px;font-size:12px;margin-bottom:16px;align-items:start}
 .notice b{color:#1b6670;white-space:nowrap}
@@ -151,6 +153,34 @@ main{max-width:1680px;width:100%;margin:0 auto;padding:30px 32px 42px;flex:1}
 .dialog-stage{background:#132736;display:flex;justify-content:center;align-items:center;padding:10px;overflow:auto}
 .dialog-stage video{display:block;max-width:100%;max-height:80vh;object-fit:contain}
 .dialog-stage img{display:block;width:100%;height:auto}
+.slide-dialog{width:min(96vw,1680px);max-width:none;max-height:96vh;max-height:96dvh}
+.slide-dialog[open]{display:flex;flex-direction:column}
+.slide-dialog .dialog-header{flex:none}
+.slide-dialog .dialog-header h2{min-width:0;overflow-wrap:anywhere;line-height:1.4}
+.slide-dialog .dialog-header button{flex:none}
+.slide-dialog .dialog-stage{flex:1 1 auto;min-height:0;padding:8px}
+.slide-dialog .slide-wrap{width:min(100%,calc((96vh - 168px)*16/9));width:min(100%,calc((96dvh - 168px)*16/9));flex:none;max-width:100%}
+.slide-dialog-controls{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;flex:none;padding:10px 16px;border-top:1px solid var(--line);background:white}
+.dialog-nav{display:flex;align-items:center;justify-content:center;gap:12px;min-width:0}
+.dialog-page-count{white-space:nowrap;min-width:75px;text-align:center;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
+.dialog-key-hint{font-size:12px;color:var(--muted)}
+@media(max-width:760px){
+  .slide-dialog{width:98vw}
+  .slide-dialog .dialog-stage{padding:4px}
+  .slide-dialog .dialog-header{padding:8px 10px}
+  .slide-dialog .dialog-header h2{font-size:12px}
+  .slide-dialog-controls{gap:8px;padding:8px}
+  .dialog-nav{gap:8px}
+  .dialog-nav .btn{padding:8px 12px}
+  .dialog-key-hint{display:none}
+}
+@media(max-height:480px){
+  .slide-dialog .dialog-header{padding:5px 10px}
+  .slide-dialog .dialog-header .btn,.slide-dialog-controls .btn{min-height:32px;padding:5px 10px}
+  .slide-dialog-controls{padding:4px 8px;gap:6px}
+  .slide-dialog .slide-wrap{width:min(100%,calc((96vh - 110px)*16/9));width:min(100%,calc((96dvh - 110px)*16/9))}
+  .dialog-key-hint{display:none}
+}
 .error-message{background:white;border:1px solid var(--line);border-radius:var(--radius);padding:26px}
 .noscript{padding:28px;background:white}
 @media(min-width:1480px){.layout{grid-template-columns:270px 1fr}.prompt-layout{grid-template-columns:244px 1fr}}
