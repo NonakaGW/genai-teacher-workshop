@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="高校教職員向け生成AI研修のスライド、体験ツール、演習プロンプト。">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#182f46">
+  <title>生成AI研修 | サポートページ</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./data.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">本文へ移動</a>
+  <header class="site-header">
+    <div class="head-inner">
+      <a href="#slides/1" class="brand" aria-label="生成AI研修 トップ">
+        <span class="brand-mark" aria-hidden="true">DX</span><span><span class="brand-name">生成AI研修</span><span class="brand-sub">高校教職員向けサポートページ</span></span>
+      </a>
+      <nav class="main-nav" aria-label="メインメニュー">
+        <a href="#slides/1" id="nav-slides" class="nav-link"><span class="nav-icon" aria-hidden="true">▤</span>スライド</a>
+        <a href="#tools/seating" id="nav-tools" class="nav-link"><span class="nav-icon" aria-hidden="true">▦</span>体験ツール</a>
+        <a href="#prompts/s5-1" id="nav-prompts" class="nav-link"><span class="nav-icon" aria-hidden="true">▧</span>演習プロンプト</a>
+      </nav>
+      <div class="header-end">東京DXカレッジ</div>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <noscript><section class="noscript"><h1>生成AI研修 サポートページ</h1><p>スライド閲覧機能とコピー機能を使うにはJavaScriptを有効にしてください。</p><p><a href="./slides/001.png">最初のスライド</a>・<a href="./tools/seating/index.html">席替えツール</a>・<a href="./tools/projectile.html">放物運動</a>・<a href="./tools/break-even.html">損益分岐点</a></p></section></noscript>
+    <div id="view"></div>
+  </main>
+  <footer class="site-footer"><span>株式会社グッドワークス　東京DXカレッジ</span><span>生成AIの基礎とGeminiを活用した校務効率化・授業支援</span></footer>
+  <div id="toast" role="status" aria-live="polite" class="toast" hidden></div>
+  <dialog id="media-dialog" class="media-dialog" aria-labelledby="media-title">
+    <div class="dialog-header"><h2 id="media-title">動画</h2><button class="btn btn-outline" id="close-media">閉じる <span aria-hidden="true">×</span></button></div>
+    <div class="dialog-stage" id="media-stage"></div>
+  </dialog>
+</body>
+</html>

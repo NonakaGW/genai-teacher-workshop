@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="ja"><head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: 'self'; media-src blob: data: 'self'; connect-src 'none'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>席替えツール</title>
+  
+  <style>
+    
+
+    body {
+      font-family: 'Noto Sans JP', 'Yu Gothic', 'Meiryo', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 座席カード確定時のバウンドアニメーション */
+    @keyframes seatPop {
+      0% { transform: scale(0.85); opacity: 0.7; }
+      50% { transform: scale(1.08); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-seat-pop {
+      animation: seatPop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* シャッフル中の微振動 */
+    @keyframes shufflePulse {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-2px); }
+    }
+    .animate-shuffle {
+      animation: shufflePulse 0.12s infinite;
+    }
+
+    /* 紙吹雪キャンバス */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    /* 印刷用スタイル (A4横1枚に美しく収める) */
+    @media print {
+      @page {
+        size: A4 landscape;
+        margin: 10mm;
+      }
+      body {
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only {
+        display: block !important;
+      }
+      .seat-grid-container {
+        box-shadow: none !important;
+        border: 2px solid #1e293b !important;
+        padding: 12px !important;
+      }
+      .seat-card {
+        border: 2px solid #334155 !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        box-shadow: none !important;
+        min-height: 74px !important;
+      }
+      .seat-card.empty-seat {
+        border: 1px dashed #cbd5e1 !important;
+        background: #f8fafc !important;
+      }
+    }
+  </style>
+<style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.fixed{position:fixed}.sticky{position:sticky}.inset-0{inset:0px}.bottom-3{bottom:0.75rem}.right-3{right:0.75rem}.right-5{right:1.25rem}.top-5{top:1.25rem}.top-0{top:0px}.z-40{z-index:40}.z-50{z-index:50}.z-30{z-index:30}.mx-auto{margin-left:auto;margin-right:auto}.mb-1{margin-bottom:0.25rem}.mb-0\.5{margin-bottom:0.125rem}.mb-4{margin-bottom:1rem}.mt-1{margin-top:0.25rem}.block{display:block}.flex{display:flex}.grid{display:grid}.hidden{display:none}.h-5{height:1.25rem}.h-10{height:2.5rem}.max-h-40{max-height:10rem}.min-h-screen{min-height:100vh}.min-h-\[82px\]{min-height:82px}.min-h-\[64px\]{min-height:64px}.w-5{width:1.25rem}.w-full{width:100%}.w-10{width:2.5rem}.w-60{width:15rem}.min-w-\[120px\]{min-width:120px}.max-w-md{max-width:28rem}.max-w-6xl{max-width:72rem}.max-w-xl{max-width:36rem}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.cursor-pointer{cursor:pointer}.grid-cols-6{grid-template-columns:repeat(6, minmax(0, 1fr))}.grid-cols-1{grid-template-columns:repeat(1, minmax(0, 1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-2{gap:0.5rem}.gap-3{gap:0.75rem}.gap-1\.5{gap:0.375rem}.gap-4{gap:1rem}.gap-6{gap:1.5rem}.space-y-4 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem * var(--tw-space-y-reverse))}.space-y-5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.25rem * var(--tw-space-y-reverse))}.space-y-1\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.375rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.375rem * var(--tw-space-y-reverse))}.space-y-3 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.75rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.75rem * var(--tw-space-y-reverse))}.space-y-6 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.5rem * var(--tw-space-y-reverse))}.self-center{align-self:center}.overflow-y-auto{overflow-y:auto}.rounded{border-radius:0.25rem}.rounded-2xl{border-radius:1rem}.rounded-full{border-radius:9999px}.rounded-xl{border-radius:0.75rem}.rounded-3xl{border-radius:1.5rem}.rounded-lg{border-radius:0.5rem}.rounded-md{border-radius:0.375rem}.border{border-width:1px}.border-2{border-width:2px}.border-4{border-width:4px}.border-b{border-bottom-width:1px}.border-t{border-top-width:1px}.border-slate-200{--tw-border-opacity:1;border-color:rgb(226 232 240 / var(--tw-border-opacity, 1))}.border-slate-300{--tw-border-opacity:1;border-color:rgb(203 213 225 / var(--tw-border-opacity, 1))}.border-slate-700{--tw-border-opacity:1;border-color:rgb(51 65 85 / var(--tw-border-opacity, 1))}.border-amber-700{--tw-border-opacity:1;border-color:rgb(180 83 9 / var(--tw-border-opacity, 1))}.border-indigo-100{--tw-border-opacity:1;border-color:rgb(224 231 255 / var(--tw-border-opacity, 1))}.border-rose-200{--tw-border-opacity:1;border-color:rgb(254 205 211 / var(--tw-border-opacity, 1))}.bg-indigo-600{--tw-bg-opacity:1;background-color:rgb(79 70 229 / var(--tw-bg-opacity, 1))}.bg-slate-900\/50{background-color:rgb(15 23 42 / 0.5)}.bg-slate-900\/90{background-color:rgb(15 23 42 / 0.9)}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-emerald-600{--tw-bg-opacity:1;background-color:rgb(5 150 105 / var(--tw-bg-opacity, 1))}.bg-emerald-800{--tw-bg-opacity:1;background-color:rgb(6 95 70 / var(--tw-bg-opacity, 1))}.bg-indigo-500{--tw-bg-opacity:1;background-color:rgb(99 102 241 / var(--tw-bg-opacity, 1))}.bg-slate-100{--tw-bg-opacity:1;background-color:rgb(241 245 249 / var(--tw-bg-opacity, 1))}.bg-white\/90{background-color:rgb(255 255 255 / 0.9)}.bg-emerald-500{--tw-bg-opacity:1;background-color:rgb(16 185 129 / var(--tw-bg-opacity, 1))}.bg-rose-600{--tw-bg-opacity:1;background-color:rgb(225 29 72 / var(--tw-bg-opacity, 1))}.bg-slate-800{--tw-bg-opacity:1;background-color:rgb(30 41 59 / var(--tw-bg-opacity, 1))}.bg-slate-900{--tw-bg-opacity:1;background-color:rgb(15 23 42 / var(--tw-bg-opacity, 1))}.bg-white\/10{background-color:rgb(255 255 255 / 0.1)}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.bg-gradient-to-r{background-image:linear-gradient(to right, var(--tw-gradient-stops))}.from-indigo-600{--tw-gradient-from:#4f46e5 var(--tw-gradient-from-position);--tw-gradient-to:rgb(79 70 229 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-slate-800{--tw-gradient-from:#1e293b var(--tw-gradient-from-position);--tw-gradient-to:rgb(30 41 59 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.to-blue-500{--tw-gradient-to:#3b82f6 var(--tw-gradient-to-position)}.to-blue-600{--tw-gradient-to:#2563eb var(--tw-gradient-to-position)}.to-indigo-900{--tw-gradient-to:#312e81 var(--tw-gradient-to-position)}.p-2\.5{padding:0.625rem}.p-3{padding:0.75rem}.p-4{padding:1rem}.p-6{padding:1.5rem}.p-2{padding:0.5rem}.p-5{padding:1.25rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.px-4{padding-left:1rem;padding-right:1rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-3{padding-top:0.75rem;padding-bottom:0.75rem}.px-3\.5{padding-left:0.875rem;padding-right:0.875rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.py-2\.5{padding-top:0.625rem;padding-bottom:0.625rem}.py-5{padding-top:1.25rem;padding-bottom:1.25rem}.px-1\.5{padding-left:0.375rem;padding-right:0.375rem}.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}.py-3\.5{padding-top:0.875rem;padding-bottom:0.875rem}.py-6{padding-top:1.5rem;padding-bottom:1.5rem}.pb-3{padding-bottom:0.75rem}.pt-3{padding-top:0.75rem}.pb-20{padding-bottom:5rem}.pt-4{padding-top:1rem}.text-center{text-align:center}.font-mono{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}.text-2xl{font-size:1.5rem;line-height:2rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xs{font-size:0.75rem;line-height:1rem}.text-\[11px\]{font-size:11px}.text-base{font-size:1rem;line-height:1.5rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.text-\[10px\]{font-size:10px}.font-bold{font-weight:700}.font-black{font-weight:900}.leading-none{line-height:1}.leading-tight{line-height:1.25}.tracking-tight{letter-spacing:-0.025em}.tracking-widest{letter-spacing:0.1em}.text-slate-400{--tw-text-opacity:1;color:rgb(148 163 184 / var(--tw-text-opacity, 1))}.text-slate-500{--tw-text-opacity:1;color:rgb(100 116 139 / var(--tw-text-opacity, 1))}.text-slate-600{--tw-text-opacity:1;color:rgb(71 85 105 / var(--tw-text-opacity, 1))}.text-slate-700{--tw-text-opacity:1;color:rgb(51 65 85 / var(--tw-text-opacity, 1))}.text-slate-800{--tw-text-opacity:1;color:rgb(30 41 59 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.text-emerald-50{--tw-text-opacity:1;color:rgb(236 253 245 / var(--tw-text-opacity, 1))}.text-indigo-400{--tw-text-opacity:1;color:rgb(129 140 248 / var(--tw-text-opacity, 1))}.text-slate-300{--tw-text-opacity:1;color:rgb(203 213 225 / var(--tw-text-opacity, 1))}.text-slate-900{--tw-text-opacity:1;color:rgb(15 23 42 / var(--tw-text-opacity, 1))}.text-emerald-700{--tw-text-opacity:1;color:rgb(4 120 87 / var(--tw-text-opacity, 1))}.text-indigo-600{--tw-text-opacity:1;color:rgb(79 70 229 / var(--tw-text-opacity, 1))}.text-rose-600{--tw-text-opacity:1;color:rgb(225 29 72 / var(--tw-text-opacity, 1))}.text-rose-700{--tw-text-opacity:1;color:rgb(190 18 60 / var(--tw-text-opacity, 1))}.accent-slate-700{accent-color:#334155}.accent-indigo-600{accent-color:#4f46e5}.shadow{--tw-shadow:0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 1px 3px 0 var(--tw-shadow-color), 0 1px 2px -1px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-lg{--tw-shadow:0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color), 0 4px 6px -4px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-xl{--tw-shadow:0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 20px 25px -5px var(--tw-shadow-color), 0 8px 10px -6px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-md{--tw-shadow:0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 4px 6px -1px var(--tw-shadow-color), 0 2px 4px -2px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-sm{--tw-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05);--tw-shadow-colored:0 1px 2px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-indigo-200{--tw-shadow-color:#c7d2fe;--tw-shadow:var(--tw-shadow-colored)}.outline-none{outline:2px solid transparent;outline-offset:2px}.backdrop-blur{--tw-backdrop-blur:blur(8px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.backdrop-blur-sm{--tw-backdrop-blur:blur(4px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-colors{transition-property:color, background-color, border-color, fill, stroke, -webkit-text-decoration-color;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, -webkit-text-decoration-color;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.duration-300{transition-duration:300ms}.hover\:border-indigo-400:hover{--tw-border-opacity:1;border-color:rgb(129 140 248 / var(--tw-border-opacity, 1))}.hover\:bg-indigo-700:hover{--tw-bg-opacity:1;background-color:rgb(67 56 202 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-100:hover{--tw-bg-opacity:1;background-color:rgb(241 245 249 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-50:hover{--tw-bg-opacity:1;background-color:rgb(248 250 252 / var(--tw-bg-opacity, 1))}.hover\:bg-emerald-700:hover{--tw-bg-opacity:1;background-color:rgb(4 120 87 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-200:hover{--tw-bg-opacity:1;background-color:rgb(226 232 240 / var(--tw-bg-opacity, 1))}.hover\:bg-emerald-600:hover{--tw-bg-opacity:1;background-color:rgb(5 150 105 / var(--tw-bg-opacity, 1))}.hover\:bg-indigo-600:hover{--tw-bg-opacity:1;background-color:rgb(79 70 229 / var(--tw-bg-opacity, 1))}.hover\:bg-rose-50:hover{--tw-bg-opacity:1;background-color:rgb(255 241 242 / var(--tw-bg-opacity, 1))}.hover\:bg-rose-700:hover{--tw-bg-opacity:1;background-color:rgb(190 18 60 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-900:hover{--tw-bg-opacity:1;background-color:rgb(15 23 42 / var(--tw-bg-opacity, 1))}.hover\:from-indigo-700:hover{--tw-gradient-from:#4338ca var(--tw-gradient-from-position);--tw-gradient-to:rgb(67 56 202 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.hover\:to-blue-700:hover{--tw-gradient-to:#1d4ed8 var(--tw-gradient-to-position)}.hover\:text-slate-600:hover{--tw-text-opacity:1;color:rgb(71 85 105 / var(--tw-text-opacity, 1))}.hover\:text-white:hover{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.hover\:underline:hover{-webkit-text-decoration-line:underline;text-decoration-line:underline}.focus\:ring-2:focus{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000)}.focus\:ring-indigo-500:focus{--tw-ring-opacity:1;--tw-ring-color:rgb(99 102 241 / var(--tw-ring-opacity, 1))}.active\:scale-95:active{--tw-scale-x:.95;--tw-scale-y:.95;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.disabled\:opacity-60:disabled{opacity:0.6}@media (min-width: 640px){.sm\:inline{display:inline}.sm\:min-h-\[96px\]{min-height:96px}.sm\:gap-3{gap:0.75rem}.sm\:gap-3\.5{gap:0.875rem}.sm\:p-6{padding:1.5rem}.sm\:px-6{padding-left:1.5rem;padding-right:1.5rem}.sm\:py-8{padding-top:2rem;padding-bottom:2rem}.sm\:text-xl{font-size:1.25rem;line-height:1.75rem}}@media (min-width: 768px){.md\:flex-row{flex-direction:row}.md\:items-center{align-items:center}}@media (min-width: 1024px){.lg\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}}</style><style>
+/* Local utility styles for states added dynamically by the original JS. */
+.bg-emerald-50\/40{background-color:rgb(236 253 245/.4)}.bg-indigo-50\/40{background-color:rgb(238 242 255/.4)}
+.bg-slate-50\/70{background-color:rgb(248 250 252/.7)}.bg-emerald-700{background:#047857}.bg-indigo-700{background:#4338ca}.bg-rose-50{background:#fff1f2}.bg-rose-700{background:#be123c}.bg-slate-200{background:#e2e8f0}.bg-slate-50{background:#f8fafc}
+.border-dashed{border-style:dashed}.border-emerald-200{border-color:#a7f3d0}.border-emerald-400{border-color:#34d399}.border-indigo-400{border-color:#818cf8}
+.flex-row{flex-direction:row}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.max-w-full{max-width:100%}.opacity-60{opacity:.6}.p-3\.5{padding:.875rem}.py-8{padding-top:2rem;padding-bottom:2rem}
+.ring-2{box-shadow:0 0 0 2px var(--tw-ring-color,#6366f1)}.ring-indigo-500{--tw-ring-color:#6366f1}.scale-95{transform:scale(.95)}
+.text-emerald-600{color:#059669}.text-emerald-800{color:#065f46}.text-emerald-900{color:#064e3b}.text-indigo-900{color:#312e81}.text-rose-500{color:#f43f5e}.text-rose-800{color:#9f1239}.text-rose-900{color:#881337}
+.hover\:text-emerald-800:hover{color:#065f46}.hover\:text-rose-700:hover{color:#be123c}
+</style></head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 紙吹雪用Canvas -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- メインアプリケーションコンテナ -->
+  <div id="app" class="flex-1 flex flex-col">
+        <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+          <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="bg-emerald-500 text-white text-xs font-black px-2.5 py-1 rounded-md">ADMIN</span>
+              <h1 class="text-xl font-black">席替え 管理画面（教員専用）</h1>
+            </div>
+            <button onclick="saveAndNotify()" class="px-5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-sm shadow transition">
+              💾 この設定を通常画面に反映
+            </button>
+          </div>
+        </header>
+
+        <main class="max-w-6xl w-full mx-auto px-4 py-6 pb-20 space-y-6">
+          <!-- ローカル2ファイル書き出しセクション -->
+          <section class="bg-gradient-to-r from-slate-800 to-indigo-900 text-white rounded-2xl p-5 shadow-lg">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h2 class="text-lg font-black flex items-center gap-2">📦 オフライン運用用ファイルをダウンロード</h2>
+                <p class="text-xs text-slate-300 mt-1">
+                  表画面（<code class="bg-white/10 px-1.5 py-0.5 rounded">index.html</code>：管理画面へのリンクなし）と管理画面（<code class="bg-white/10 px-1.5 py-0.5 rounded">admin.html</code>）を完全分離してPCに保存できます。同じフォルダで開けばオフラインで自動連携します。
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2 shrink-0">
+                <button onclick="downloadStandalone('public')" class="px-4 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 font-bold text-sm shadow transition">
+                  ⬇️ index.html（生徒用）
+                </button>
+                <button onclick="downloadStandalone('admin')" class="px-4 py-2.5 rounded-xl bg-emerald-500 text-white hover:bg-emerald-600 font-bold text-sm shadow transition">
+                  ⬇️ admin.html（教員用）
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- ① 名簿登録 -->
+            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-base font-black text-slate-800">① 名簿登録（Excelコピペ対応）</h2>
+                <button onclick="loadDummyStudents()" class="text-xs font-bold text-indigo-600 hover:underline">ダミー36人を再読込</button>
+              </div>
+              <p class="text-xs text-slate-500">Excelから「名前」または「番号[タブ]名前」をコピーして貼り付けできます（最大36人）。</p>
+              <textarea id="roster-input" rows="7" class="w-full border border-slate-300 rounded-xl p-3 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none">1	佐藤 健太
+2	鈴木 美咲
+3	高橋 翔太
+4	田中 陽菜
+5	伊藤 大輔
+6	渡辺 結衣
+7	山本 拓海
+8	中村 さくら
+9	小林 悠斗
+10	加藤 葵
+11	吉田 蓮
+12	山田 凛
+13	佐々木 陸
+14	山口 芽依
+15	松本 颯太
+16	井上 心春
+17	木村 樹
+18	林 美羽
+19	斎藤 大和
+20	清水 柚希
+21	山崎 翼
+22	森 詩織
+23	池田 悠真
+24	橋本 彩花
+25	阿部 蒼
+26	石川 莉子
+27	山下 晴斗
+28	中島 杏奈
+29	石井 湊
+30	小川 結菜
+31	前田 暖
+32	岡田 琴音
+33	長谷川 律
+34	藤田 優奈
+35	後藤 健
+36	近藤 遥</textarea>
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-500">現在の登録人数：36人</span>
+                <button onclick="applyRoster()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold transition">名簿を一括登録</button>
+              </div>
+            </section>
+
+            <!-- ② 座席の固定・空席設定 -->
+            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-base font-black text-slate-800">② 座席の固定・空席設定（6×6）</h2>
+                <span class="text-xs text-slate-500">マスをクリックして設定</span>
+              </div>
+              <div class="w-full bg-emerald-800 text-white text-center text-xs font-bold py-1.5 rounded-lg">黒 板（教 卓）</div>
+              <div class="grid grid-cols-6 gap-1.5">
+                
+          <button onclick="openSeatModal(0)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">1-1</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(1)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">1-2</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(2)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">1-3</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(3)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">1-4</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(4)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">1-5</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(5)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">1-6</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(6)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">2-1</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(7)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">2-2</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(8)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">2-3</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(9)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">2-4</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(10)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">2-5</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(11)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">2-6</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(12)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">3-1</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(13)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">3-2</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(14)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">3-3</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(15)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">3-4</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(16)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">3-5</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(17)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">3-6</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(18)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">4-1</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(19)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">4-2</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(20)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">4-3</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(21)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">4-4</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(22)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">4-5</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(23)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">4-6</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(24)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">5-1</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(25)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">5-2</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(26)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">5-3</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(27)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">5-4</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(28)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">5-5</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(29)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">5-6</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(30)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">6-1</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(31)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">6-2</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(32)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">6-3</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(33)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">6-4</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(34)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">6-5</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+          <button onclick="openSeatModal(35)" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm bg-white border-slate-200 hover:border-indigo-400">
+            <span class="text-[10px] text-slate-400">6-6</span>
+            <span class="text-[11px] text-slate-400">未指定</span>
+          </button>
+        
+              </div>
+            </section>
+
+            <!-- ③ 離したいペア -->
+            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <h2 class="text-base font-black text-rose-700">③ 離したいペア（周囲8マスNG）</h2>
+              <div class="flex flex-wrap gap-2">
+                <select id="ng-a" class="flex-1 min-w-[120px] border border-slate-300 rounded-xl p-2 text-sm bg-white"><option value="1">1番：佐藤 健太</option><option value="2">2番：鈴木 美咲</option><option value="3">3番：高橋 翔太</option><option value="4">4番：田中 陽菜</option><option value="5">5番：伊藤 大輔</option><option value="6">6番：渡辺 結衣</option><option value="7">7番：山本 拓海</option><option value="8">8番：中村 さくら</option><option value="9">9番：小林 悠斗</option><option value="10">10番：加藤 葵</option><option value="11">11番：吉田 蓮</option><option value="12">12番：山田 凛</option><option value="13">13番：佐々木 陸</option><option value="14">14番：山口 芽依</option><option value="15">15番：松本 颯太</option><option value="16">16番：井上 心春</option><option value="17">17番：木村 樹</option><option value="18">18番：林 美羽</option><option value="19">19番：斎藤 大和</option><option value="20">20番：清水 柚希</option><option value="21">21番：山崎 翼</option><option value="22">22番：森 詩織</option><option value="23">23番：池田 悠真</option><option value="24">24番：橋本 彩花</option><option value="25">25番：阿部 蒼</option><option value="26">26番：石川 莉子</option><option value="27">27番：山下 晴斗</option><option value="28">28番：中島 杏奈</option><option value="29">29番：石井 湊</option><option value="30">30番：小川 結菜</option><option value="31">31番：前田 暖</option><option value="32">32番：岡田 琴音</option><option value="33">33番：長谷川 律</option><option value="34">34番：藤田 優奈</option><option value="35">35番：後藤 健</option><option value="36">36番：近藤 遥</option></select>
+                <span class="self-center font-bold text-slate-400">✕</span>
+                <select id="ng-b" class="flex-1 min-w-[120px] border border-slate-300 rounded-xl p-2 text-sm bg-white"><option value="1">1番：佐藤 健太</option><option value="2">2番：鈴木 美咲</option><option value="3">3番：高橋 翔太</option><option value="4">4番：田中 陽菜</option><option value="5">5番：伊藤 大輔</option><option value="6">6番：渡辺 結衣</option><option value="7">7番：山本 拓海</option><option value="8">8番：中村 さくら</option><option value="9">9番：小林 悠斗</option><option value="10">10番：加藤 葵</option><option value="11">11番：吉田 蓮</option><option value="12">12番：山田 凛</option><option value="13">13番：佐々木 陸</option><option value="14">14番：山口 芽依</option><option value="15">15番：松本 颯太</option><option value="16">16番：井上 心春</option><option value="17">17番：木村 樹</option><option value="18">18番：林 美羽</option><option value="19">19番：斎藤 大和</option><option value="20">20番：清水 柚希</option><option value="21">21番：山崎 翼</option><option value="22">22番：森 詩織</option><option value="23">23番：池田 悠真</option><option value="24">24番：橋本 彩花</option><option value="25">25番：阿部 蒼</option><option value="26">26番：石川 莉子</option><option value="27">27番：山下 晴斗</option><option value="28">28番：中島 杏奈</option><option value="29">29番：石井 湊</option><option value="30">30番：小川 結菜</option><option value="31">31番：前田 暖</option><option value="32">32番：岡田 琴音</option><option value="33">33番：長谷川 律</option><option value="34">34番：藤田 優奈</option><option value="35">35番：後藤 健</option><option value="36">36番：近藤 遥</option></select>
+                <button onclick="addNgPair()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition">追加</button>
+              </div>
+              <div class="space-y-1.5 max-h-40 overflow-y-auto"><p class="text-xs text-slate-400 py-2">設定されているNGペアはありません。</p></div>
+            </section>
+
+            <!-- ④ 近づけたいペア -->
+            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <h2 class="text-base font-black text-emerald-700">④ 近づけたいペア（左右の隣）</h2>
+              <div class="flex flex-wrap gap-2">
+                <select id="ok-a" class="flex-1 min-w-[120px] border border-slate-300 rounded-xl p-2 text-sm bg-white"><option value="1">1番：佐藤 健太</option><option value="2">2番：鈴木 美咲</option><option value="3">3番：高橋 翔太</option><option value="4">4番：田中 陽菜</option><option value="5">5番：伊藤 大輔</option><option value="6">6番：渡辺 結衣</option><option value="7">7番：山本 拓海</option><option value="8">8番：中村 さくら</option><option value="9">9番：小林 悠斗</option><option value="10">10番：加藤 葵</option><option value="11">11番：吉田 蓮</option><option value="12">12番：山田 凛</option><option value="13">13番：佐々木 陸</option><option value="14">14番：山口 芽依</option><option value="15">15番：松本 颯太</option><option value="16">16番：井上 心春</option><option value="17">17番：木村 樹</option><option value="18">18番：林 美羽</option><option value="19">19番：斎藤 大和</option><option value="20">20番：清水 柚希</option><option value="21">21番：山崎 翼</option><option value="22">22番：森 詩織</option><option value="23">23番：池田 悠真</option><option value="24">24番：橋本 彩花</option><option value="25">25番：阿部 蒼</option><option value="26">26番：石川 莉子</option><option value="27">27番：山下 晴斗</option><option value="28">28番：中島 杏奈</option><option value="29">29番：石井 湊</option><option value="30">30番：小川 結菜</option><option value="31">31番：前田 暖</option><option value="32">32番：岡田 琴音</option><option value="33">33番：長谷川 律</option><option value="34">34番：藤田 優奈</option><option value="35">35番：後藤 健</option><option value="36">36番：近藤 遥</option></select>
+                <span class="self-center font-bold text-slate-400">↔</span>
+                <select id="ok-b" class="flex-1 min-w-[120px] border border-slate-300 rounded-xl p-2 text-sm bg-white"><option value="1">1番：佐藤 健太</option><option value="2">2番：鈴木 美咲</option><option value="3">3番：高橋 翔太</option><option value="4">4番：田中 陽菜</option><option value="5">5番：伊藤 大輔</option><option value="6">6番：渡辺 結衣</option><option value="7">7番：山本 拓海</option><option value="8">8番：中村 さくら</option><option value="9">9番：小林 悠斗</option><option value="10">10番：加藤 葵</option><option value="11">11番：吉田 蓮</option><option value="12">12番：山田 凛</option><option value="13">13番：佐々木 陸</option><option value="14">14番：山口 芽依</option><option value="15">15番：松本 颯太</option><option value="16">16番：井上 心春</option><option value="17">17番：木村 樹</option><option value="18">18番：林 美羽</option><option value="19">19番：斎藤 大和</option><option value="20">20番：清水 柚希</option><option value="21">21番：山崎 翼</option><option value="22">22番：森 詩織</option><option value="23">23番：池田 悠真</option><option value="24">24番：橋本 彩花</option><option value="25">25番：阿部 蒼</option><option value="26">26番：石川 莉子</option><option value="27">27番：山下 晴斗</option><option value="28">28番：中島 杏奈</option><option value="29">29番：石井 湊</option><option value="30">30番：小川 結菜</option><option value="31">31番：前田 暖</option><option value="32">32番：岡田 琴音</option><option value="33">33番：長谷川 律</option><option value="34">34番：藤田 優奈</option><option value="35">35番：後藤 健</option><option value="36">36番：近藤 遥</option></select>
+                <button onclick="addOkPair()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition">追加</button>
+              </div>
+              <div class="space-y-1.5 max-h-40 overflow-y-auto"><p class="text-xs text-slate-400 py-2">設定されているOKペアはありません。</p></div>
+            </section>
+          </div>
+
+          <!-- ⑤⑥ 前回重複防止 & 制約チェック -->
+          <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <label class="flex items-center gap-3 cursor-pointer">
+                <input type="checkbox" checked="" onchange="togglePreventRepeat(this.checked)" class="w-5 h-5 accent-indigo-600">
+                <div>
+                  <div class="font-black text-slate-800">⑤ 前回と同じ席にしない</div>
+                  <div class="text-xs text-slate-500">直前の席替え結果（または記憶した配置）との重複を防止します</div>
+                </div>
+              </label>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="saveCurrentAsPrevious()" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-sm font-bold text-slate-700">現在の配置を前回として記憶</button>
+                <button onclick="resetPreviousLayout()" class="px-3.5 py-2 rounded-xl border border-rose-200 hover:bg-rose-50 text-sm font-bold text-rose-600">前回配置をリセット</button>
+              </div>
+            </div>
+            <div class="border-t pt-4 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <input type="text" value="席替え" onchange="updateClassTitle(this.value)" placeholder="タイトル（例：1年3組 席替え）" class="border border-slate-300 rounded-xl px-3 py-2 text-sm w-60">
+              </div>
+              <button onclick="testGenerate()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow transition">
+                ⑥ 条件に合うパターンを事前テスト
+              </button>
+            </div>
+            
+          </section>
+        </main>
+      </div>
+
+  <!-- 通知トースト -->
+  <div id="toast" class="no-print fixed top-5 right-5 z-50 hidden px-5 py-3 rounded-xl shadow-lg text-sm font-bold transition-all duration-300"></div>
+
+  <!-- プレビュー用 開発バー（ダウンロードされる単体index.htmlには一切含まれません） -->
+  <!-- 座席固定／空席設定モーダル（管理画面用） -->
+  <div id="seat-modal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between border-b pb-3">
+        <h3 id="modal-title" class="text-lg font-bold text-slate-800">座席の設定</h3>
+        <button onclick="closeSeatModal()" class="text-slate-400 hover:text-slate-600 text-2xl leading-none">×</button>
+      </div>
+      <div class="space-y-4">
+        <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+          <input type="checkbox" id="modal-empty-check" class="w-5 h-5 accent-slate-700 rounded">
+          <div>
+            <div class="font-bold text-slate-800">空席（使用しない席）にする</div>
+            <div class="text-xs text-slate-500">生徒を割り当てないスペースにします</div>
+          </div>
+        </label>
+        <div id="modal-fix-area">
+          <label class="block text-sm font-bold text-slate-700 mb-1">特定の生徒をこの席に固定する（任意）</label>
+          <select id="modal-student-select" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+            <option value="">-- 固定しない（ランダム配置） --</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t">
+        <button onclick="closeSeatModal()" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100">キャンセル</button>
+        <button onclick="saveSeatModal()" class="px-5 py-2 rounded-xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow">設定を保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 共通定数・データ構造・localStorageキー
+     * ※ダウンロードされる index.html と admin.html も同じキーを共有します
+     *************************************************************************/
+    const STORAGE_KEY = 'hs_seating_tool_v1';
+    const ROWS = 6;
+    const COLS = 6;
+    const TOTAL_SEATS = ROWS * COLS;
+
+    // 初期ダミーデータ（リアルな日本人名36名）
+    const DEFAULT_STUDENTS = [
+      { id: 1, name: '佐藤 健太' }, { id: 2, name: '鈴木 美咲' }, { id: 3, name: '高橋 翔太' },
+      { id: 4, name: '田中 陽菜' }, { id: 5, name: '伊藤 大輔' }, { id: 6, name: '渡辺 結衣' },
+      { id: 7, name: '山本 拓海' }, { id: 8, name: '中村 さくら' }, { id: 9, name: '小林 悠斗' },
+      { id: 10, name: '加藤 葵' }, { id: 11, name: '吉田 蓮' }, { id: 12, name: '山田 凛' },
+      { id: 13, name: '佐々木 陸' }, { id: 14, name: '山口 芽依' }, { id: 15, name: '松本 颯太' },
+      { id: 16, name: '井上 心春' }, { id: 17, name: '木村 樹' }, { id: 18, name: '林 美羽' },
+      { id: 19, name: '斎藤 大和' }, { id: 20, name: '清水 柚希' }, { id: 21, name: '山崎 翼' },
+      { id: 22, name: '森 詩織' }, { id: 23, name: '池田 悠真' }, { id: 24, name: '橋本 彩花' },
+      { id: 25, name: '阿部 蒼' }, { id: 26, name: '石川 莉子' }, { id: 27, name: '山下 晴斗' },
+      { id: 28, name: '中島 杏奈' }, { id: 29, name: '石井 湊' }, { id: 30, name: '小川 結菜' },
+      { id: 31, name: '前田 暖' }, { id: 32, name: '岡田 琴音' }, { id: 33, name: '長谷川 律' },
+      { id: 34, name: '藤田 優奈' }, { id: 35, name: '後藤 健' }, { id: 36, name: '近藤 遥' }
+    ];
+
+    function getDefaultState() { return {"students":[{"id":1,"name":"佐藤 健太"},{"id":2,"name":"鈴木 美咲"},{"id":3,"name":"高橋 翔太"},{"id":4,"name":"田中 陽菜"},{"id":5,"name":"伊藤 大輔"},{"id":6,"name":"渡辺 結衣"},{"id":7,"name":"山本 拓海"},{"id":8,"name":"中村 さくら"},{"id":9,"name":"小林 悠斗"},{"id":10,"name":"加藤 葵"},{"id":11,"name":"吉田 蓮"},{"id":12,"name":"山田 凛"},{"id":13,"name":"佐々木 陸"},{"id":14,"name":"山口 芽依"},{"id":15,"name":"松本 颯太"},{"id":16,"name":"井上 心春"},{"id":17,"name":"木村 樹"},{"id":18,"name":"林 美羽"},{"id":19,"name":"斎藤 大和"},{"id":20,"name":"清水 柚希"},{"id":21,"name":"山崎 翼"},{"id":22,"name":"森 詩織"},{"id":23,"name":"池田 悠真"},{"id":24,"name":"橋本 彩花"},{"id":25,"name":"阿部 蒼"},{"id":26,"name":"石川 莉子"},{"id":27,"name":"山下 晴斗"},{"id":28,"name":"中島 杏奈"},{"id":29,"name":"石井 湊"},{"id":30,"name":"小川 結菜"},{"id":31,"name":"前田 暖"},{"id":32,"name":"岡田 琴音"},{"id":33,"name":"長谷川 律"},{"id":34,"name":"藤田 優奈"},{"id":35,"name":"後藤 健"},{"id":36,"name":"近藤 遥"}],"emptySeats":[],"fixedSeats":{},"ngPairs":[],"okPairs":[],"preventRepeat":true,"previousLayout":[],"currentLayout":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36],"classTitle":"席替え"}; }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return getDefaultState();
+        const parsed = JSON.parse(raw);
+        return { ...getDefaultState(), ...parsed };
+      } catch (e) {
+        console.error('データ読込エラー:', e);
+        return getDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('データ保存エラー:', e);
+        showToast('データの保存に失敗しました', 'error');
+      }
+    }
+
+    let state = loadState();
+    let currentMode = 'admin';
+    let viewPerspective = 'student'; // 'student' (黒板が上) | 'teacher' (黒板が下・反転)
+    let isMuted = false;
+    let isShuffling = false;
+    let editingSeatIdx = null;
+    let lastTestResult = null;
+
+    // 初期表示用に空のレイアウトを整える
+    if (!Array.isArray(state.currentLayout) || state.currentLayout.length !== TOTAL_SEATS) {
+      state.currentLayout = Array(TOTAL_SEATS).fill(null);
+      let sIdx = 0;
+      for (let i = 0; i < TOTAL_SEATS; i++) {
+        if (!state.emptySeats.includes(i) && sIdx < state.students.length) {
+          state.currentLayout[i] = state.students[sIdx++].id;
+        }
+      }
+      saveState();
+    }
+
+    /*************************************************************************
+     * ユーティリティ
+     *************************************************************************/
+    function getStudentById(id) {
+      return state.students.find(s => s.id === Number(id)) || null;
+    }
+
+    function showToast(msg, type = 'success') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'no-print fixed top-5 right-5 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold transition-all duration-300 ' +
+        (type === 'error' ? 'bg-rose-600 text-white' : type === 'info' ? 'bg-indigo-600 text-white' : 'bg-emerald-600 text-white');
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function idxToRowCol(idx) {
+      return { r: Math.floor(idx / COLS), c: idx % COLS };
+    }
+
+    function isAdjacent8(idx1, idx2) {
+      const a = idxToRowCol(idx1);
+      const b = idxToRowCol(idx2);
+      return Math.abs(a.r - b.r) <= 1 && Math.abs(a.c - b.c) <= 1;
+    }
+
+    function isHorizontalNeighbor(idx1, idx2) {
+      const a = idxToRowCol(idx1);
+      const b = idxToRowCol(idx2);
+      return a.r === b.r && Math.abs(a.c - b.c) === 1;
+    }
+
+    function shuffleArray(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    /*************************************************************************
+     * Web Audio API サウンド生成（オフライン完全対応）
+     *************************************************************************/
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playTickSound() {
+      if (isMuted) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(300 + Math.random() * 400, ctx.currentTime);
+      gain.gain.setValueAtTime(0.05, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.04);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.04);
+    }
+
+    function playLockSound() {
+      if (isMuted) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
+      osc.frequency.exponentialRampToValueAtTime(783.99, ctx.currentTime + 0.08); // G5
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.14);
+    }
+
+    function playFanfare() {
+      if (isMuted) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.1);
+        gain.gain.setValueAtTime(0.1, ctx.currentTime + i * 0.1);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.1 + 0.45);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.1);
+        osc.stop(ctx.currentTime + i * 0.1 + 0.45);
+      });
+    }
+
+    /*************************************************************************
+     * 紙吹雪（Confetti）エフェクト
+     *************************************************************************/
+    function launchConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const colors = ['#4f46e5', '#06b6d4', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
+      const particles = Array.from({ length: 130 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * canvas.height * 0.4,
+        w: 6 + Math.random() * 8,
+        h: 4 + Math.random() * 6,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vx: (Math.random() - 0.5) * 4,
+        vy: 3 + Math.random() * 4.5,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.2
+      }));
+
+      let frames = 0;
+      function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        frames++;
+        if (frames < 180) {
+          requestAnimationFrame(animate);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      animate();
+    }
+
+    /*************************************************************************
+     * 制約充足ソルバー（固定・空席・OKペア・NGペア・前回重複防止）
+     *************************************************************************/
+    function solveSeating(maxAttempts = 5000) {
+      const students = state.students;
+      const availableSeats = [];
+      for (let i = 0; i < TOTAL_SEATS; i++) {
+        if (!state.emptySeats.includes(i)) availableSeats.push(i);
+      }
+
+      if (students.length > availableSeats.length) {
+        return {
+          success: false,
+          error: `生徒数（${students.length}人）が利用可能な座席数（${availableSeats.length}席）を超えています。空席設定を減らしてください。`
+        };
+      }
+
+      // 有効な生徒ID集合
+      const validIds = new Set(students.map(s => s.id));
+      const fixedEntries = Object.entries(state.fixedSeats)
+        .map(([seat, sid]) => [Number(seat), Number(sid)])
+        .filter(([seat, sid]) => !state.emptySeats.includes(seat) && validIds.has(sid));
+
+      // 固定の重複チェック
+      const fixedStudentSet = new Set();
+      for (const [, sid] of fixedEntries) {
+        if (fixedStudentSet.has(sid)) {
+          return { success: false, error: `同じ生徒（ID:${sid}）が複数の席に固定されています。` };
+        }
+        fixedStudentSet.add(sid);
+      }
+
+      const ngPairs = state.ngPairs.filter(p => validIds.has(p.a) && validIds.has(p.b) && p.a !== p.b);
+      const okPairs = state.okPairs.filter(p => validIds.has(p.a) && validIds.has(p.b) && p.a !== p.b);
+
+      // 事前チェック：固定席同士でNG違反していないか
+      for (const p of ngPairs) {
+        const sA = fixedEntries.find(([, sid]) => sid === p.a)?.[0];
+        const sB = fixedEntries.find(([, sid]) => sid === p.b)?.[0];
+        if (sA !== undefined && sB !== undefined && isAdjacent8(sA, sB)) {
+          const nA = getStudentById(p.a)?.name;
+          const nB = getStudentById(p.b)?.name;
+          return { success: false, error: `固定席の設定で、離したいペア「${nA}」と「${nB}」が周囲8マス以内になっています。` };
+        }
+      }
+
+      // 事前チェック：前回と同じ席に固定されていないか
+      if (state.preventRepeat && state.previousLayout.length === TOTAL_SEATS) {
+        for (const [seat, sid] of fixedEntries) {
+          if (state.previousLayout[seat] === sid) {
+            const n = getStudentById(sid)?.name;
+            return { success: false, error: `「${n}」の固定席が前回の席と同じになっています。固定を解除するか「前回と同じ席にしない」をオフにしてください。` };
+          }
+        }
+      }
+
+      // ランダム試行＋制約優先配置
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const layout = Array(TOTAL_SEATS).fill(null);
+        const studentToSeat = {};
+        const usedSeats = new Set();
+        const placedStudents = new Set();
+
+        // 1. 固定席を配置
+        for (const [seat, sid] of fixedEntries) {
+          layout[seat] = sid;
+          studentToSeat[sid] = seat;
+          usedSeats.add(seat);
+          placedStudents.add(sid);
+        }
+
+        let failed = false;
+
+        // 2. OKペア（左右隣）を先に配置
+        const shuffledOk = shuffleArray(okPairs);
+        for (const pair of shuffledOk) {
+          const hasA = placedStudents.has(pair.a);
+          const hasB = placedStudents.has(pair.b);
+
+          if (hasA && hasB) {
+            if (!isHorizontalNeighbor(studentToSeat[pair.a], studentToSeat[pair.b])) {
+              failed = true; break;
+            }
+            continue;
+          }
+
+          if (hasA || hasB) {
+            const fixedId = hasA ? pair.a : pair.b;
+            const freeId = hasA ? pair.b : pair.a;
+            const fSeat = studentToSeat[fixedId];
+            const { r, c } = idxToRowCol(fSeat);
+            const candidates = [];
+            if (c > 0) candidates.push(fSeat - 1);
+            if (c < COLS - 1) candidates.push(fSeat + 1);
+            const validCands = shuffleArray(candidates).filter(s =>
+              !state.emptySeats.includes(s) &&
+              !usedSeats.has(s) &&
+              (!state.preventRepeat || state.previousLayout[s] !== freeId)
+            );
+            if (validCands.length === 0) { failed = true; break; }
+            const chosen = validCands[0];
+            layout[chosen] = freeId;
+            studentToSeat[freeId] = chosen;
+            usedSeats.add(chosen);
+            placedStudents.add(freeId);
+            continue;
+          }
+
+          // 両方未配置：左右に空いているペア席を探す
+          const pairSeats = [];
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS - 1; c++) {
+              const s1 = r * COLS + c;
+              const s2 = s1 + 1;
+              if (!state.emptySeats.includes(s1) && !state.emptySeats.includes(s2) && !usedSeats.has(s1) && !usedSeats.has(s2)) {
+                pairSeats.push([s1, s2]);
+                pairSeats.push([s2, s1]);
+              }
+            }
+          }
+          const validPairs = shuffleArray(pairSeats).filter(([s1, s2]) =>
+            (!state.preventRepeat || (state.previousLayout[s1] !== pair.a && state.previousLayout[s2] !== pair.b))
+          );
+          if (validPairs.length === 0) { failed = true; break; }
+          const [sA, sB] = validPairs[0];
+          layout[sA] = pair.a; studentToSeat[pair.a] = sA; usedSeats.add(sA); placedStudents.add(pair.a);
+          layout[sB] = pair.b; studentToSeat[pair.b] = sB; usedSeats.add(sB); placedStudents.add(pair.b);
+        }
+
+        if (failed) continue;
+
+        // 3. 残りの生徒をランダム配置
+        const remainingStudents = shuffleArray(students.map(s => s.id).filter(id => !placedStudents.has(id)));
+        const remainingSeats = shuffleArray(availableSeats.filter(s => !usedSeats.has(s)));
+
+        for (let i = 0; i < remainingStudents.length; i++) {
+          const sid = remainingStudents[i];
+          const seatIdx = remainingSeats[i];
+          if (state.preventRepeat && state.previousLayout[seatIdx] === sid) {
+            failed = true;
+            break;
+          }
+          layout[seatIdx] = sid;
+          studentToSeat[sid] = seatIdx;
+        }
+        if (failed) continue;
+
+        // 4. NGペア（周囲8マスNG）の最終チェック
+        for (const pair of ngPairs) {
+          if (isAdjacent8(studentToSeat[pair.a], studentToSeat[pair.b])) {
+            failed = true;
+            break;
+          }
+        }
+        if (failed) continue;
+
+        // 5. OKペアの最終チェック（念のため）
+        for (const pair of okPairs) {
+          if (!isHorizontalNeighbor(studentToSeat[pair.a], studentToSeat[pair.b])) {
+            failed = true;
+            break;
+          }
+        }
+        if (failed) continue;
+
+        return { success: true, layout, attempts: attempt + 1 };
+      }
+
+      return {
+        success: false,
+        error: `${maxAttempts}回探索しましたが、すべての条件を満たす配置が見つかりませんでした。離したいペア（周囲8マスNG）や固定席、前回重複防止の条件を少し緩めてください。`
+      };
+    }
+
+    /*************************************************************************
+     * 画面切替 & レンダリング
+     *************************************************************************/
+    function switchMode(mode) {
+      currentMode = mode;
+      window.location.hash = mode === 'admin' ? '#admin' : '';
+      state = loadState();
+      render();
+    }
+
+    function updateDevSwitcher() {
+      const pubBtn = document.getElementById('btn-mode-public');
+      const admBtn = document.getElementById('btn-mode-admin');
+      if (!pubBtn || !admBtn) return;
+      if (currentMode === 'public') {
+        pubBtn.className = 'px-3 py-1 rounded-full font-bold bg-indigo-500 text-white shadow';
+        admBtn.className = 'px-3 py-1 rounded-full font-bold text-slate-300 hover:text-white';
+      } else {
+        admBtn.className = 'px-3 py-1 rounded-full font-bold bg-emerald-500 text-white shadow';
+        pubBtn.className = 'px-3 py-1 rounded-full font-bold text-slate-300 hover:text-white';
+      }
+    }
+
+    function render() {
+      updateDevSwitcher();
+      const app = document.getElementById('app');
+      if (currentMode === 'admin') {
+        renderAdminView(app);
+      } else {
+        renderPublicView(app);
+      }
+    }
+
+    /*************************************************************************
+     * 1. 通常画面（生徒投影用 index.html 相当）
+     *************************************************************************/
+    function renderPublicView(container) {
+      const isTeacherView = viewPerspective === 'teacher';
+      const blackboardHtml = `
+        <div class="w-full max-w-xl mx-auto bg-emerald-800 text-emerald-50 text-center py-2.5 px-6 rounded-xl font-black tracking-widest shadow-md border-4 border-amber-700">
+          黒　板（教　卓）
+        </div>
+      `;
+
+      // 表示順の計算（教卓側視点なら180度反転）
+      const indices = [];
+      for (let i = 0; i < TOTAL_SEATS; i++) {
+        indices.push(isTeacherView ? (TOTAL_SEATS - 1 - i) : i);
+      }
+
+      const seatsHtml = indices.map(seatIdx => {
+        const isEmpty = state.emptySeats.includes(seatIdx);
+        const sid = state.currentLayout[seatIdx];
+        const student = sid ? getStudentById(sid) : null;
+
+        if (isEmpty) {
+          return `
+            <div data-seat="${seatIdx}" class="seat-card empty-seat rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/70 min-h-[82px] sm:min-h-[96px] flex items-center justify-center text-slate-300 text-xs font-bold">
+              空席
+            </div>
+          `;
+        }
+        return `
+          <div data-seat="${seatIdx}" class="seat-card rounded-2xl border-2 border-indigo-100 bg-white shadow-sm min-h-[82px] sm:min-h-[96px] p-2 flex flex-col items-center justify-center transition-colors">
+            <span class="seat-num text-[11px] font-bold text-indigo-400 mb-0.5">${student ? student.id + '番' : ''}</span>
+            <span class="seat-name text-base sm:text-xl font-black text-slate-800 text-center leading-tight">${student ? escapeHtml(student.name) : '---'}</span>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <header class="no-print bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30">
+          <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-500 flex items-center justify-center text-white text-xl shadow">
+                🪑
+              </div>
+              <h1 class="text-2xl font-black tracking-tight text-slate-800">${escapeHtml(state.classTitle || '席替え')}</h1>
+            </div>
+            <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+              <button onclick="startShuffle()" id="btn-start" ${isShuffling ? 'disabled' : ''} class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-black text-base shadow-lg shadow-indigo-200 active:scale-95 transition flex items-center gap-2 disabled:opacity-60">
+                <span>🎲</span> スタート！
+              </button>
+              <button onclick="togglePerspective()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition" title="視点切替">
+                ${isTeacherView ? '教卓側視点' : '生徒側視点'}
+              </button>
+              <button onclick="toggleMute()" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition" title="効果音切替">
+                ${isMuted ? '🔇' : '🔊'}
+              </button>
+              <button onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow transition flex items-center gap-1.5">
+                🖨️ 印刷
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-8 flex flex-col justify-center">
+          <!-- 印刷用ヘッダー -->
+          <div class="hidden print-only text-center mb-4">
+            <h1 class="text-2xl font-black text-slate-900">${escapeHtml(state.classTitle || '座席表')}（${isTeacherView ? '教卓側視点' : '生徒側視点'}）</h1>
+          </div>
+
+          <div class="seat-grid-container bg-white/90 rounded-3xl p-4 sm:p-6 shadow-xl border border-slate-200 space-y-5">
+            ${!isTeacherView ? blackboardHtml : ''}
+            <div class="grid grid-cols-6 gap-2 sm:gap-3.5">
+              ${seatsHtml}
+            </div>
+            ${isTeacherView ? blackboardHtml : ''}
+          </div>
+        </main>
+      `;
+    }
+
+    function togglePerspective() {
+      viewPerspective = viewPerspective === 'student' ? 'teacher' : 'student';
+      render();
+    }
+
+    function toggleMute() {
+      isMuted = !isMuted;
+      render();
+    }
+
+    async function startShuffle() {
+      if (isShuffling) return;
+      isShuffling = true;
+      const startBtn = document.getElementById('btn-start');
+      if (startBtn) startBtn.disabled = true;
+
+      // 裏で制約を100%満たす配置を事前計算
+      const result = solveSeating(5000);
+      if (!result.success) {
+        isShuffling = false;
+        if (startBtn) startBtn.disabled = false;
+        showToast(result.error, 'error');
+        return;
+      }
+
+      const targetLayout = result.layout;
+      const activeSeats = [];
+      for (let i = 0; i < TOTAL_SEATS; i++) {
+        if (!state.emptySeats.includes(i)) activeSeats.push(i);
+      }
+
+      const lockedSet = new Set();
+      const seatCards = {};
+      document.querySelectorAll('[data-seat]').forEach(el => {
+        seatCards[el.getAttribute('data-seat')] = el;
+      });
+
+      // 高速シャッフル演出（約1.6秒）
+      const studentPool = state.students;
+      const shuffleInterval = setInterval(() => {
+        playTickSound();
+        activeSeats.forEach(seatIdx => {
+          if (lockedSet.has(seatIdx)) return;
+          const card = seatCards[seatIdx];
+          if (!card) return;
+          const rnd = studentPool[Math.floor(Math.random() * studentPool.length)];
+          card.classList.add('animate-shuffle', 'border-indigo-400', 'bg-indigo-50/40');
+          const numEl = card.querySelector('.seat-num');
+          const nameEl = card.querySelector('.seat-name');
+          if (numEl && rnd) numEl.textContent = rnd.id + '番';
+          if (nameEl && rnd) nameEl.textContent = rnd.name;
+        });
+      }, 65);
+
+      await new Promise(r => setTimeout(r, 1500));
+
+      // ランダムな順番で1席ずつ確定ストップ
+      const revealOrder = shuffleArray(activeSeats);
+      for (let i = 0; i < revealOrder.length; i++) {
+        const seatIdx = revealOrder[i];
+        lockedSet.add(seatIdx);
+        const card = seatCards[seatIdx];
+        const sid = targetLayout[seatIdx];
+        const student = sid ? getStudentById(sid) : null;
+
+        if (card) {
+          card.classList.remove('animate-shuffle', 'border-indigo-400', 'bg-indigo-50/40');
+          card.classList.add('animate-seat-pop', 'border-emerald-400', 'bg-emerald-50/40');
+          const numEl = card.querySelector('.seat-num');
+          const nameEl = card.querySelector('.seat-name');
+          if (numEl) numEl.textContent = student ? student.id + '番' : '';
+          if (nameEl) nameEl.textContent = student ? student.name : '';
+        }
+        playLockSound();
+        await new Promise(r => setTimeout(r, 75));
+      }
+
+      clearInterval(shuffleInterval);
+
+      // 状態更新（今回の配置を保存＆前回配置として記憶）
+      state.currentLayout = targetLayout;
+      state.previousLayout = targetLayout.slice();
+      saveState();
+
+      playFanfare();
+      launchConfetti();
+      showToast('新しい席が決定しました！', 'success');
+
+      isShuffling = false;
+      if (startBtn) startBtn.disabled = false;
+    }
+
+    /*************************************************************************
+     * 2. 管理画面（教員用 admin.html 相当）
+     *************************************************************************/
+    function renderAdminView(container) {
+      const studentOptions = state.students.map(s =>
+        `<option value="${s.id}">${s.id}番：${escapeHtml(s.name)}</option>`
+      ).join('');
+
+      const adminGridHtml = Array.from({ length: TOTAL_SEATS }, (_, i) => {
+        const isEmpty = state.emptySeats.includes(i);
+        const fixedId = state.fixedSeats[i];
+        const fixedStudent = fixedId ? getStudentById(fixedId) : null;
+        const { r, c } = idxToRowCol(i);
+
+        let cls = 'bg-white border-slate-200 hover:border-indigo-400';
+        let label = '<span class="text-[11px] text-slate-400">未指定</span>';
+        if (isEmpty) {
+          cls = 'bg-slate-200 border-slate-300 text-slate-500';
+          label = '<span class="text-xs font-black">空席</span>';
+        } else if (fixedStudent) {
+          cls = 'bg-indigo-50 border-indigo-400 text-indigo-900';
+          label = `<span class="text-[10px] font-bold text-indigo-600">📌 固定</span><div class="text-xs font-black truncate max-w-full">${escapeHtml(fixedStudent.name)}</div>`;
+        }
+
+        return `
+          <button onclick="openSeatModal(${i})" class="border-2 rounded-xl p-2 min-h-[64px] flex flex-col items-center justify-center transition shadow-sm ${cls}">
+            <span class="text-[10px] text-slate-400">${r + 1}-${c + 1}</span>
+            ${label}
+          </button>
+        `;
+      }).join('');
+
+      const ngListHtml = state.ngPairs.length === 0
+        ? '<p class="text-xs text-slate-400 py-2">設定されているNGペアはありません。</p>'
+        : state.ngPairs.map((p, idx) => `
+          <div class="flex items-center justify-between bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 text-sm">
+            <span class="font-bold text-rose-900">${escapeHtml(getStudentById(p.a)?.name || '?')} ✕ ${escapeHtml(getStudentById(p.b)?.name || '?')}</span>
+            <button onclick="removeNgPair(${idx})" class="text-rose-500 hover:text-rose-700 font-bold text-xs px-2 py-1">削除</button>
+          </div>
+        `).join('');
+
+      const okListHtml = state.okPairs.length === 0
+        ? '<p class="text-xs text-slate-400 py-2">設定されているOKペアはありません。</p>'
+        : state.okPairs.map((p, idx) => `
+          <div class="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-sm">
+            <span class="font-bold text-emerald-900">${escapeHtml(getStudentById(p.a)?.name || '?')} ↔ ${escapeHtml(getStudentById(p.b)?.name || '?')}</span>
+            <button onclick="removeOkPair(${idx})" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs px-2 py-1">削除</button>
+          </div>
+        `).join('');
+
+      const rosterText = state.students.map(s => `${s.id}\t${s.name}`).join('\n');
+
+      container.innerHTML = `
+        <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+          <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="bg-emerald-500 text-white text-xs font-black px-2.5 py-1 rounded-md">ADMIN</span>
+              <h1 class="text-xl font-black">席替え 管理画面（教員専用）</h1>
+            </div>
+            <button onclick="saveAndNotify()" class="px-5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-sm shadow transition">
+              💾 この設定を通常画面に反映
+            </button>
+          </div>
+        </header>
+
+        <main class="max-w-6xl w-full mx-auto px-4 py-6 pb-20 space-y-6">
+          <!-- ローカル2ファイル書き出しセクション -->
+          <section class="bg-gradient-to-r from-slate-800 to-indigo-900 text-white rounded-2xl p-5 shadow-lg">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h2 class="text-lg font-black flex items-center gap-2">📦 オフライン運用用ファイルをダウンロード</h2>
+                <p class="text-xs text-slate-300 mt-1">
+                  表画面（<code class="bg-white/10 px-1.5 py-0.5 rounded">index.html</code>：管理画面へのリンクなし）と管理画面（<code class="bg-white/10 px-1.5 py-0.5 rounded">admin.html</code>）を完全分離してPCに保存できます。同じフォルダで開けばオフラインで自動連携します。
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2 shrink-0">
+                <button onclick="downloadStandalone('public')" class="px-4 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 font-bold text-sm shadow transition">
+                  ⬇️ index.html（生徒用）
+                </button>
+                <button onclick="downloadStandalone('admin')" class="px-4 py-2.5 rounded-xl bg-emerald-500 text-white hover:bg-emerald-600 font-bold text-sm shadow transition">
+                  ⬇️ admin.html（教員用）
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- ① 名簿登録 -->
+            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-base font-black text-slate-800">① 名簿登録（Excelコピペ対応）</h2>
+                <button onclick="loadDummyStudents()" class="text-xs font-bold text-indigo-600 hover:underline">ダミー36人を再読込</button>
+              </div>
+              <p class="text-xs text-slate-500">Excelから「名前」または「番号[タブ]名前」をコピーして貼り付けできます（最大36人）。</p>
+              <textarea id="roster-input" rows="7" class="w-full border border-slate-300 rounded-xl p-3 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none">${escapeHtml(rosterText)}</textarea>
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-500">現在の登録人数：${state.students.length}人</span>
+                <button onclick="applyRoster()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold transition">名簿を一括登録</button>
+              </div>
+            </section>
+
+            <!-- ② 座席の固定・空席設定 -->
+            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-base font-black text-slate-800">② 座席の固定・空席設定（6×6）</h2>
+                <span class="text-xs text-slate-500">マスをクリックして設定</span>
+              </div>
+              <div class="w-full bg-emerald-800 text-white text-center text-xs font-bold py-1.5 rounded-lg">黒 板（教 卓）</div>
+              <div class="grid grid-cols-6 gap-1.5">
+                ${adminGridHtml}
+              </div>
+            </section>
+
+            <!-- ③ 離したいペア -->
+            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <h2 class="text-base font-black text-rose-700">③ 離したいペア（周囲8マスNG）</h2>
+              <div class="flex flex-wrap gap-2">
+                <select id="ng-a" class="flex-1 min-w-[120px] border border-slate-300 rounded-xl p-2 text-sm bg-white">${studentOptions}</select>
+                <span class="self-center font-bold text-slate-400">✕</span>
+                <select id="ng-b" class="flex-1 min-w-[120px] border border-slate-300 rounded-xl p-2 text-sm bg-white">${studentOptions}</select>
+                <button onclick="addNgPair()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition">追加</button>
+              </div>
+              <div class="space-y-1.5 max-h-40 overflow-y-auto">${ngListHtml}</div>
+            </section>
+
+            <!-- ④ 近づけたいペア -->
+            <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <h2 class="text-base font-black text-emerald-700">④ 近づけたいペア（左右の隣）</h2>
+              <div class="flex flex-wrap gap-2">
+                <select id="ok-a" class="flex-1 min-w-[120px] border border-slate-300 rounded-xl p-2 text-sm bg-white">${studentOptions}</select>
+                <span class="self-center font-bold text-slate-400">↔</span>
+                <select id="ok-b" class="flex-1 min-w-[120px] border border-slate-300 rounded-xl p-2 text-sm bg-white">${studentOptions}</select>
+                <button onclick="addOkPair()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition">追加</button>
+              </div>
+              <div class="space-y-1.5 max-h-40 overflow-y-auto">${okListHtml}</div>
+            </section>
+          </div>
+
+          <!-- ⑤⑥ 前回重複防止 & 制約チェック -->
+          <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <label class="flex items-center gap-3 cursor-pointer">
+                <input type="checkbox" ${state.preventRepeat ? 'checked' : ''} onchange="togglePreventRepeat(this.checked)" class="w-5 h-5 accent-indigo-600">
+                <div>
+                  <div class="font-black text-slate-800">⑤ 前回と同じ席にしない</div>
+                  <div class="text-xs text-slate-500">直前の席替え結果（または記憶した配置）との重複を防止します</div>
+                </div>
+              </label>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="saveCurrentAsPrevious()" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-sm font-bold text-slate-700">現在の配置を前回として記憶</button>
+                <button onclick="resetPreviousLayout()" class="px-3.5 py-2 rounded-xl border border-rose-200 hover:bg-rose-50 text-sm font-bold text-rose-600">前回配置をリセット</button>
+              </div>
+            </div>
+            <div class="border-t pt-4 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <input type="text" value="${escapeHtml(state.classTitle)}" onchange="updateClassTitle(this.value)" placeholder="タイトル（例：1年3組 席替え）" class="border border-slate-300 rounded-xl px-3 py-2 text-sm w-60">
+              </div>
+              <button onclick="testGenerate()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow transition">
+                ⑥ 条件に合うパターンを事前テスト
+              </button>
+            </div>
+            ${lastTestResult ? `
+              <div class="p-3.5 rounded-xl text-sm font-bold ${lastTestResult.success ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}">
+                ${escapeHtml(lastTestResult.message)}
+              </div>
+            ` : ''}
+          </section>
+        </main>
+      `;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function loadDummyStudents() {
+      state.students = JSON.parse(JSON.stringify(DEFAULT_STUDENTS));
+      state.fixedSeats = {};
+      state.ngPairs = [];
+      state.okPairs = [];
+      saveState();
+      showToast('ダミーデータ36人を読み込みました');
+      render();
+    }
+
+    function applyRoster() {
+      const text = document.getElementById('roster-input').value.trim();
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length > TOTAL_SEATS) {
+        showToast(`生徒数は最大${TOTAL_SEATS}人までです（現在${lines.length}行）`, 'error');
+        return;
+      }
+      const students = lines.map((line, idx) => {
+        const parts = line.split(/\t|,/);
+        if (parts.length >= 2 && /^\d+$/.test(parts[0].trim())) {
+          return { id: Number(parts[0].trim()), name: parts.slice(1).join(' ').trim() };
+        }
+        return { id: idx + 1, name: line };
+      });
+      state.students = students;
+      saveState();
+      showToast(`${students.length}人の名簿を登録しました`);
+      render();
+    }
+
+    function openSeatModal(seatIdx) {
+      editingSeatIdx = seatIdx;
+      const { r, c } = idxToRowCol(seatIdx);
+      document.getElementById('modal-title').textContent = `座席設定（${r + 1}行目・${c + 1}列目）`;
+      const emptyCheck = document.getElementById('modal-empty-check');
+      emptyCheck.checked = state.emptySeats.includes(seatIdx);
+
+      const sel = document.getElementById('modal-student-select');
+      sel.innerHTML = '<option value="">-- 固定しない（ランダム配置） --</option>' +
+        state.students.map(s => `<option value="${s.id}" ${Number(state.fixedSeats[seatIdx]) === s.id ? 'selected' : ''}>${s.id}番：${escapeHtml(s.name)}</option>`).join('');
+
+      document.getElementById('seat-modal').classList.remove('hidden');
+    }
+
+    function closeSeatModal() {
+      document.getElementById('seat-modal').classList.add('hidden');
+      editingSeatIdx = null;
+    }
+
+    function saveSeatModal() {
+      if (editingSeatIdx === null) return;
+      const isEmpty = document.getElementById('modal-empty-check').checked;
+      const sid = document.getElementById('modal-student-select').value;
+
+      state.emptySeats = state.emptySeats.filter(i => i !== editingSeatIdx);
+      delete state.fixedSeats[editingSeatIdx];
+
+      if (isEmpty) {
+        state.emptySeats.push(editingSeatIdx);
+      } else if (sid) {
+        state.fixedSeats[editingSeatIdx] = Number(sid);
+      }
+
+      saveState();
+      closeSeatModal();
+      render();
+    }
+
+    function addNgPair() {
+      const a = Number(document.getElementById('ng-a').value);
+      const b = Number(document.getElementById('ng-b').value);
+      if (a === b) return showToast('異なる2人を選択してください', 'error');
+      if (state.ngPairs.some(p => (p.a === a && p.b === b) || (p.a === b && p.b === a))) {
+        return showToast('すでに登録されています', 'info');
+      }
+      state.ngPairs.push({ a, b });
+      saveState();
+      render();
+    }
+
+    function removeNgPair(idx) {
+      state.ngPairs.splice(idx, 1);
+      saveState();
+      render();
+    }
+
+    function addOkPair() {
+      const a = Number(document.getElementById('ok-a').value);
+      const b = Number(document.getElementById('ok-b').value);
+      if (a === b) return showToast('異なる2人を選択してください', 'error');
+      if (state.okPairs.some(p => (p.a === a && p.b === b) || (p.a === b && p.b === a))) {
+        return showToast('すでに登録されています', 'info');
+      }
+      state.okPairs.push({ a, b });
+      saveState();
+      render();
+    }
+
+    function removeOkPair(idx) {
+      state.okPairs.splice(idx, 1);
+      saveState();
+      render();
+    }
+
+    function togglePreventRepeat(val) {
+      state.preventRepeat = val;
+      saveState();
+    }
+
+    function saveCurrentAsPrevious() {
+      state.previousLayout = state.currentLayout.slice();
+      saveState();
+      showToast('現在の配置を「前回配置」として記憶しました');
+    }
+
+    function resetPreviousLayout() {
+      state.previousLayout = [];
+      saveState();
+      showToast('前回配置をリセットしました');
+    }
+
+    function updateClassTitle(val) {
+      state.classTitle = val.trim() || '席替え';
+      saveState();
+    }
+
+    function testGenerate() {
+      const res = solveSeating(5000);
+      if (res.success) {
+        lastTestResult = { success: true, message: `✅ 成功！条件をすべて満たす配置が見つかりました（試行回数: ${res.attempts}回）。このまま通常画面で「スタート！」を押せば反映されます。` };
+      } else {
+        lastTestResult = { success: false, message: `⚠️ ${res.error}` };
+      }
+      render();
+    }
+
+    function saveAndNotify() {
+      saveState();
+      showToast('設定を保存しました。通常画面に反映されます！');
+    }
+
+    /*************************************************************************
+     * 独立ファイル（index.html / admin.html）ダウンロード生成機能
+     *************************************************************************/
+    function downloadStandalone(targetMode) {
+      // 現在のHTMLを取得し、初期モードを固定＆開発用切替バーを削除して出力
+      let html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const fileName = targetMode === 'public' ? 'index.html' : 'admin.html';
+
+      // 開発用切替バーを完全に除去（生徒用のindex.htmlから管理画面の痕跡をゼロにする）
+      html = html.replace(/<div id="dev-switcher"[\s\S]*?<\/div>\s*/i, '');
+
+      // 初期モードを固定化
+      html = html.replace(
+        /let currentMode = .*?;/,
+        `let currentMode = '${targetMode}';`
+      );
+
+      // 最新のstateを初期状態として埋め込む（別ブラウザ・別PCに移しても引き継げるように）
+      const serializedState = JSON.stringify(state).replace(/</g, '\\u003c');
+      html = html.replace(
+        /function getDefaultState\(\) \{[\s\S]*?\n    \}/,
+        `function getDefaultState() { return ${serializedState}; }`
+      );
+
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast(`${fileName} をダウンロードしました！`);
+    }
+
+    window.addEventListener('DOMContentLoaded', render);
+  </script>
+
+</body></html>

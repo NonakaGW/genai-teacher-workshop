@@ -1,0 +1,1825 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: 'self'; media-src blob: data: 'self'; connect-src 'none'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>放物運動シミュレーター | 物理実験ラボ</title>
+  <style>
+    /* ==========================================================================
+       カラーパレット・デザイン変数（計測器・ラボ風ダークテーマ）
+       ========================================================================== */
+    :root {
+      --bg-base: #0b1120;
+      --bg-panel: #111827;
+      --bg-card: #1e293b;
+      --bg-input: #0f172a;
+      --border-color: #334155;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+
+      --text-main: #f8fafc;
+      --text-sub: #94a3b8;
+      --text-muted: #64748b;
+
+      --accent-cyan: #38bdf8;
+      --accent-emerald: #34d399;
+      --accent-amber: #fbbf24;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+
+      --font-sans: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, -apple-system, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+    }
+
+    /* リセット＆ベーススタイル */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ==========================================================================
+       全体レイアウト
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      max-width: 1920px;
+      margin: 0 auto;
+    }
+
+    /* ヘッダー */
+    .app-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background-color: var(--bg-panel);
+      border-bottom: 1px solid var(--border-color);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(52, 211, 153, 0.15));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--text-main);
+    }
+
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--text-sub);
+    }
+
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--text-sub);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-main);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--text-muted);
+      transition: background-color 0.2s, box-shadow 0.2s;
+    }
+
+    .status-dot.running {
+      background-color: var(--accent-emerald);
+      box-shadow: 0 0 8px var(--accent-emerald);
+    }
+
+    .status-dot.paused {
+      background-color: var(--accent-amber);
+      box-shadow: 0 0 8px var(--accent-amber);
+    }
+
+    .status-dot.finished {
+      background-color: var(--accent-cyan);
+      box-shadow: 0 0 8px var(--accent-cyan);
+    }
+
+    /* メインワークスペース */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 370px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* ==========================================================================
+       左側：シミュレーションCanvas領域＋計測値バー
+       ========================================================================== */
+    .stage-column {
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    /* 計測デジタルメーター */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    .metric-card {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .metric-card::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background-color: var(--accent-color, var(--accent-cyan));
+    }
+
+    .metric-label {
+      font-size: 0.78rem;
+      color: var(--text-sub);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .metric-symbol {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .metric-value-row {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: var(--text-main);
+      letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-unit {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--text-sub);
+    }
+
+    /* Canvasラッパー */
+    .canvas-container {
+      position: relative;
+      flex: 1;
+      min-height: 400px;
+      background-color: #070d19;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.45);
+    }
+
+    #simCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Canvas上のオーバーレイHUD（現在位置・速度） */
+    .canvas-hud {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background-color: rgba(15, 23, 42, 0.82);
+      border: 1px solid var(--border-subtle);
+      backdrop-filter: blur(4px);
+      border-radius: var(--radius-md);
+      padding: 8px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      pointer-events: none;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .hud-key {
+      color: var(--text-sub);
+    }
+
+    /* Canvas下部の操作ヒント */
+    .canvas-legend {
+      position: absolute;
+      left: 12px;
+      top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .legend-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background-color: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 0.72rem;
+      color: var(--text-sub);
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 3px;
+      border-radius: 2px;
+    }
+
+    /* 再生コントロールバー */
+    .control-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      font-family: var(--font-sans);
+      cursor: pointer;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 8px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background-color 0.15s, border-color 0.15s, transform 0.08s;
+      color: var(--text-main);
+      background-color: var(--bg-card);
+    }
+
+    button:hover:not(:disabled) {
+      background-color: #273549;
+      border-color: #475569;
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background-color: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: #0369a1;
+      border-color: #7dd3fc;
+    }
+
+    .btn-amber {
+      background-color: rgba(245, 158, 11, 0.15);
+      border-color: rgba(251, 191, 36, 0.5);
+      color: #fde68a;
+    }
+
+    .btn-amber:hover:not(:disabled) {
+      background-color: rgba(245, 158, 11, 0.25);
+    }
+
+    .btn-danger {
+      background-color: rgba(244, 63, 94, 0.12);
+      border-color: rgba(251, 113, 133, 0.45);
+      color: #fecdd3;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background-color: rgba(244, 63, 94, 0.24);
+    }
+
+    .shortcut-hint {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 2px 6px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      color: var(--text-sub);
+    }
+
+    /* ==========================================================================
+       右側：操作パネル
+       ========================================================================== */
+    .sidebar {
+      background-color: var(--bg-panel);
+      border-left: 1px solid var(--border-color);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+    }
+
+    .panel-section {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 8px;
+    }
+
+    .section-title span.tag {
+      font-size: 0.7rem;
+      font-weight: 500;
+      color: var(--text-sub);
+      font-family: var(--font-mono);
+    }
+
+    /* パラメータ入力グループ */
+    .param-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .param-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .param-label {
+      font-size: 0.85rem;
+      color: var(--text-main);
+      font-weight: 500;
+    }
+
+    .param-label small {
+      color: var(--text-sub);
+      font-family: var(--font-mono);
+      margin-left: 4px;
+    }
+
+    .num-input-wrap {
+      display: flex;
+      align-items: center;
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding-right: 8px;
+      transition: border-color 0.15s;
+    }
+
+    .num-input-wrap:focus-within {
+      border-color: var(--accent-cyan);
+    }
+
+    .num-input {
+      width: 68px;
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 4px 6px 4px 8px;
+      text-align: right;
+      outline: none;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .num-unit {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text-sub);
+      min-width: 28px;
+      text-align: right;
+    }
+
+    /* スライダー */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: #0f172a;
+      border: 1px solid var(--border-color);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      border: 2px solid #e0f2fe;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      border: 2px solid #e0f2fe;
+      cursor: pointer;
+    }
+
+    /* 重力プリセットボタン */
+    .preset-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .preset-btn {
+      padding: 7px 10px;
+      font-size: 0.8rem;
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-color);
+      color: var(--text-sub);
+    }
+
+    .preset-btn.active {
+      background-color: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent-cyan);
+      color: #e0f2fe;
+    }
+
+    /* トグルオプション */
+    .toggle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.83rem;
+      color: var(--text-sub);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggle-item input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    /* 履歴リスト */
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .history-empty {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 14px 8px;
+      border: 1px dashed var(--border-color);
+      border-radius: var(--radius-sm);
+    }
+
+    .history-item {
+      display: grid;
+      grid-template-columns: 28px 1fr auto;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      font-size: 0.78rem;
+    }
+
+    .history-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.75rem;
+      color: #0b1120;
+    }
+
+    .history-params {
+      font-family: var(--font-mono);
+      color: var(--text-sub);
+      line-height: 1.3;
+      font-size: 0.73rem;
+    }
+
+    .history-result {
+      text-align: right;
+      font-family: var(--font-mono);
+      color: var(--text-main);
+      font-weight: 600;
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .history-result small {
+      display: block;
+      font-weight: 400;
+      color: var(--text-muted);
+      font-size: 0.7rem;
+    }
+
+    .btn-sm {
+      padding: 4px 8px;
+      font-size: 0.74rem;
+    }
+
+    /* スクロールバー調整 */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg-base);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* ==========================================================================
+       レスポンシブ対応（タブレット・スマートフォン）
+       ========================================================================== */
+    @media (max-width: 1024px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        border-left: none;
+        border-top: 1px solid var(--border-color);
+      }
+      .canvas-container {
+        min-height: 360px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .telemetry-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .metric-value {
+        font-size: 1.25rem;
+      }
+      .app-header {
+        padding: 10px 14px;
+      }
+      .stage-column {
+        padding: 10px;
+      }
+      .shortcut-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ヘッダー -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 19h18"/>
+            <path d="M4 17C7 7 15 5 20 17" stroke-dasharray="3 2"/>
+            <circle cx="12" cy="8.5" r="2.2" fill="#34d399" stroke="none"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">放物運動シミュレーター</h1>
+          <div class="brand-sub">高校物理 実験モデル（空気抵抗なし・理想放物運動）</div>
+        </div>
+      </div>
+
+      <div class="header-meta">
+        <div class="status-badge">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText">待機中</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="workspace">
+      <!-- 左側：計測値・Canvas・再生ボタン -->
+      <section class="stage-column">
+        <!-- 測定結果カード -->
+        <div class="telemetry-grid">
+          <div class="metric-card" style="--accent-color: #fbbf24;">
+            <div class="metric-label">
+              <span>最高到達点</span>
+              <span class="metric-symbol">Hmax</span>
+            </div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="metricHmax">0.00</span>
+              <span class="metric-unit">m</span>
+            </div>
+          </div>
+
+          <div class="metric-card" style="--accent-color: #38bdf8;">
+            <div class="metric-label">
+              <span>飛距離</span>
+              <span class="metric-symbol">R</span>
+            </div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="metricRange">0.00</span>
+              <span class="metric-unit">m</span>
+            </div>
+          </div>
+
+          <div class="metric-card" style="--accent-color: #34d399;">
+            <div class="metric-label">
+              <span>滞空時間</span>
+              <span class="metric-symbol">T</span>
+            </div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="metricFlightTime">0.00</span>
+              <span class="metric-unit">s</span>
+            </div>
+          </div>
+
+          <div class="metric-card" style="--accent-color: #a78bfa;">
+            <div class="metric-label">
+              <span>経過時間</span>
+              <span class="metric-symbol">t</span>
+            </div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="metricElapsed">0.00</span>
+              <span class="metric-unit">s</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- シミュレーションCanvas -->
+        <div class="canvas-container" id="canvasContainer">
+          <canvas id="simCanvas"></canvas>
+
+          <div class="canvas-legend" id="vectorLegend">
+            <div class="legend-chip">
+              <span class="legend-swatch" style="background: #f8fafc;"></span>合成速度 v
+            </div>
+            <div class="legend-chip">
+              <span class="legend-swatch" style="background: #38bdf8;"></span>水平成分 vx
+            </div>
+            <div class="legend-chip">
+              <span class="legend-swatch" style="background: #fb7185;"></span>鉛直成分 vy
+            </div>
+          </div>
+
+          <div class="canvas-hud">
+            <div class="hud-row">
+              <span class="hud-key">x(t)</span>
+              <span id="hudX">0.00 m</span>
+            </div>
+            <div class="hud-row">
+              <span class="hud-key">y(t)</span>
+              <span id="hudY">0.00 m</span>
+            </div>
+            <div class="hud-row">
+              <span class="hud-key">vx</span>
+              <span id="hudVx">0.00 m/s</span>
+            </div>
+            <div class="hud-row">
+              <span class="hud-key">vy</span>
+              <span id="hudVy">0.00 m/s</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 再生コントロールバー -->
+        <div class="control-bar">
+          <div class="btn-group">
+            <button type="button" class="btn-primary" id="btnLaunch">
+              <span id="btnLaunchIcon">▶</span>
+              <span id="btnLaunchLabel">発射</span>
+            </button>
+            <button type="button" class="btn-amber" id="btnPause" disabled>
+              ⏸ 一時停止
+            </button>
+            <button type="button" id="btnReset">
+              ↺ リセット
+            </button>
+            <button type="button" class="btn-danger" id="btnClearTrails">
+              ✕ 軌道をクリア
+            </button>
+          </div>
+          <div class="shortcut-hint">
+            <span class="kbd">Space</span> 発射 / 一時停止 &nbsp; <span class="kbd">R</span> リセット
+          </div>
+        </div>
+      </section>
+
+      <!-- 右側：パラメータ調整・オプション・履歴 -->
+      <aside class="sidebar">
+        <!-- パラメータ設定 -->
+        <div class="panel-section">
+          <div class="section-title">
+            <span>発射条件パラメータ</span>
+            <span class="tag">INPUT</span>
+          </div>
+
+          <!-- 発射角度 -->
+          <div class="param-item">
+            <div class="param-header">
+              <label class="param-label" for="inputAngle">発射角度 <small>θ</small></label>
+              <div class="num-input-wrap">
+                <input type="number" class="num-input" id="numAngle" min="0" max="90" step="1" value="45">
+                <span class="num-unit">°</span>
+              </div>
+            </div>
+            <input type="range" id="inputAngle" min="0" max="90" step="1" value="45">
+          </div>
+
+          <!-- 初速度 -->
+          <div class="param-item">
+            <div class="param-header">
+              <label class="param-label" for="inputVelocity">初速度 <small>v₀</small></label>
+              <div class="num-input-wrap">
+                <input type="number" class="num-input" id="numVelocity" min="1" max="50" step="0.5" value="20">
+                <span class="num-unit">m/s</span>
+              </div>
+            </div>
+            <input type="range" id="inputVelocity" min="1" max="50" step="0.5" value="20">
+          </div>
+
+          <!-- 発射位置の高さ -->
+          <div class="param-item">
+            <div class="param-header">
+              <label class="param-label" for="inputHeight">発射位置の高さ <small>h₀</small></label>
+              <div class="num-input-wrap">
+                <input type="number" class="num-input" id="numHeight" min="0" max="30" step="0.5" value="0">
+                <span class="num-unit">m</span>
+              </div>
+            </div>
+            <input type="range" id="inputHeight" min="0" max="30" step="0.5" value="0">
+          </div>
+
+          <!-- 重力加速度 -->
+          <div class="param-item">
+            <div class="param-header">
+              <label class="param-label" for="inputGravity">重力加速度 <small>g</small></label>
+              <div class="num-input-wrap">
+                <input type="number" class="num-input" id="numGravity" min="1.0" max="20.0" step="0.02" value="9.8">
+                <span class="num-unit">m/s²</span>
+              </div>
+            </div>
+            <input type="range" id="inputGravity" min="1.0" max="20.0" step="0.02" value="9.8">
+            <div class="preset-row">
+              <button type="button" class="preset-btn active" id="presetEarth">🌍 地球 (9.8)</button>
+              <button type="button" class="preset-btn" id="presetMoon">🌙 月 (1.62)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 表示オプション -->
+        <div class="panel-section">
+          <div class="section-title">
+            <span>表示オプション</span>
+            <span class="tag">VIEW</span>
+          </div>
+          <div class="toggle-list">
+            <label class="toggle-item">
+              <span>速度ベクトル (v, vx, vy) を表示</span>
+              <input type="checkbox" id="toggleVectors" checked>
+            </label>
+            <label class="toggle-item">
+              <span>発射前に予測軌道（点線）を表示</span>
+              <input type="checkbox" id="togglePreview" checked>
+            </label>
+            <label class="toggle-item">
+              <span>最高到達点マーカーを表示</span>
+              <input type="checkbox" id="togglePeak" checked>
+            </label>
+          </div>
+        </div>
+
+        <!-- 過去の軌道履歴 -->
+        <div class="panel-section" style="flex: 1;">
+          <div class="section-title">
+            <span>軌道履歴（比較）</span>
+            <button type="button" class="btn-sm" id="btnClearHistory">履歴消去</button>
+          </div>
+          <div class="history-list" id="historyList">
+            <div class="history-empty">まだ発射履歴がありません。<br>条件を変えて発射すると軌道を比較できます。</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* ========================================================================
+         1. カラーパレットと定数
+         ======================================================================== */
+      const TRAJECTORY_COLORS = [
+        "#38bdf8", // シアン
+        "#34d399", // エメラルド
+        "#fbbf24", // アンバー
+        "#fb7185", // ローズ
+        "#a78bfa", // バイオレット
+        "#2dd4bf", // ティール
+        "#f97316", // オレンジ
+        "#e879f9"  // フューシャ
+      ];
+
+      /* ========================================================================
+         2. DOM要素の取得
+         ======================================================================== */
+      const canvasContainer = document.getElementById("canvasContainer");
+      const canvas = document.getElementById("simCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const statusDot = document.getElementById("statusDot");
+      const statusText = document.getElementById("statusText");
+
+      const metricHmax = document.getElementById("metricHmax");
+      const metricRange = document.getElementById("metricRange");
+      const metricFlightTime = document.getElementById("metricFlightTime");
+      const metricElapsed = document.getElementById("metricElapsed");
+
+      const hudX = document.getElementById("hudX");
+      const hudY = document.getElementById("hudY");
+      const hudVx = document.getElementById("hudVx");
+      const hudVy = document.getElementById("hudVy");
+      const vectorLegend = document.getElementById("vectorLegend");
+
+      const btnLaunch = document.getElementById("btnLaunch");
+      const btnLaunchIcon = document.getElementById("btnLaunchIcon");
+      const btnLaunchLabel = document.getElementById("btnLaunchLabel");
+      const btnPause = document.getElementById("btnPause");
+      const btnReset = document.getElementById("btnReset");
+      const btnClearTrails = document.getElementById("btnClearTrails");
+      const btnClearHistory = document.getElementById("btnClearHistory");
+
+      const inputAngle = document.getElementById("inputAngle");
+      const numAngle = document.getElementById("numAngle");
+      const inputVelocity = document.getElementById("inputVelocity");
+      const numVelocity = document.getElementById("numVelocity");
+      const inputHeight = document.getElementById("inputHeight");
+      const numHeight = document.getElementById("numHeight");
+      const inputGravity = document.getElementById("inputGravity");
+      const numGravity = document.getElementById("numGravity");
+
+      const presetEarth = document.getElementById("presetEarth");
+      const presetMoon = document.getElementById("presetMoon");
+
+      const toggleVectors = document.getElementById("toggleVectors");
+      const togglePreview = document.getElementById("togglePreview");
+      const togglePeak = document.getElementById("togglePeak");
+
+      const historyList = document.getElementById("historyList");
+
+      /* ========================================================================
+         3. アプリケーション状態
+         ======================================================================== */
+      const state = {
+        params: {
+          angleDeg: 45,
+          v0: 20,
+          h0: 0,
+          g: 9.8
+        },
+        options: {
+          showVectors: true,
+          showPreview: true,
+          showPeak: true
+        },
+        // ステータス: "idle" | "running" | "paused" | "finished"
+        phase: "idle",
+        elapsed: 0,
+        lastTimestamp: 0,
+        rafId: null,
+        // 現在の発射セッション（再生中にパラメータを動かしても影響しないようスナップショットを保持）
+        activeShot: null,
+        // 過去の軌道履歴
+        trails: [],
+        nextTrailId: 1
+      };
+
+      /* ========================================================================
+         4. 物理計算モデル（空気抵抗なし）
+         ======================================================================== */
+      function computePhysics(params) {
+        const rad = (params.angleDeg * Math.PI) / 180;
+        const vx0 = params.v0 * Math.cos(rad);
+        const vy0 = params.v0 * Math.sin(rad);
+        const g = params.g;
+        const h0 = params.h0;
+
+        // 滞空時間 T = (v0*sinθ + sqrt((v0*sinθ)^2 + 2*g*h0)) / g
+        const discriminant = Math.max(0, vy0 * vy0 + 2 * g * h0);
+        const flightTime = (vy0 + Math.sqrt(discriminant)) / g;
+
+        // 飛距離 R = v0*cosθ * T
+        const range = vx0 * flightTime;
+
+        // 最高到達点 H_max（θ > 0 の場合 h0 + vy0^2 / (2g)、θ <= 0 の場合 h0）
+        const isAscending = params.angleDeg > 0 && vy0 > 0;
+        const hMax = isAscending ? h0 + (vy0 * vy0) / (2 * g) : h0;
+        const tPeak = isAscending ? Math.max(0, vy0 / g) : 0;
+        const xPeak = vx0 * tPeak;
+
+        return {
+          rad,
+          vx0,
+          vy0,
+          flightTime,
+          range,
+          hMax,
+          tPeak,
+          xPeak
+        };
+      }
+
+      function positionAt(params, phys, t) {
+        const clampedT = Math.min(Math.max(0, t), phys.flightTime);
+        const x = phys.vx0 * clampedT;
+        const y = Math.max(0, params.h0 + phys.vy0 * clampedT - 0.5 * params.g * clampedT * clampedT);
+        const vx = phys.vx0;
+        const vy = phys.vy0 - params.g * clampedT;
+        return { x, y, vx, vy, t: clampedT };
+      }
+
+      /* ========================================================================
+         5. Canvasサイズ管理・座標変換
+         ======================================================================== */
+      let viewWidth = 800;
+      let viewHeight = 450;
+
+      function resizeCanvas() {
+        const rect = canvasContainer.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewWidth = Math.max(300, Math.floor(rect.width));
+        viewHeight = Math.max(260, Math.floor(rect.height));
+
+        canvas.width = Math.floor(viewWidth * dpr);
+        canvas.height = Math.floor(viewHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        drawScene();
+      }
+
+      /**
+       * グリッド間隔を「1, 2, 5 × 10^n」の見やすい数値に丸める
+       */
+      function calculateNiceStep(maxValue, targetTicks) {
+        if (maxValue <= 0) return 5;
+        const rough = maxValue / Math.max(1, targetTicks);
+        const pow10 = Math.pow(10, Math.floor(Math.log10(rough)));
+        const frac = rough / pow10;
+        if (frac <= 1) return 1 * pow10;
+        if (frac <= 2) return 2 * pow10;
+        if (frac <= 5) return 5 * pow10;
+        return 10 * pow10;
+      }
+
+      /**
+       * 現在の軌道・過去履歴がすべて画面に収まるようにワールド座標の範囲を動的に算出
+       */
+      function computeViewport() {
+        const currentPhys = computePhysics(state.params);
+        let maxX = Math.max(20, currentPhys.range);
+        let maxY = Math.max(12, currentPhys.hMax, state.params.h0);
+
+        if (state.activeShot) {
+          maxX = Math.max(maxX, state.activeShot.phys.range);
+          maxY = Math.max(maxY, state.activeShot.phys.hMax, state.activeShot.params.h0);
+        }
+
+        for (const trail of state.trails) {
+          maxX = Math.max(maxX, trail.phys.range);
+          maxY = Math.max(maxY, trail.phys.hMax, trail.params.h0);
+        }
+
+        // 上側と右側に余白を確保
+        maxX *= 1.12;
+        maxY *= 1.18;
+
+        const padLeft = 56;
+        const padRight = 28;
+        const padTop = 30;
+        const padBottom = 46;
+
+        const plotW = Math.max(100, viewWidth - padLeft - padRight);
+        const plotH = Math.max(100, viewHeight - padTop - padBottom);
+
+        // X軸とY軸の縮尺を揃えて放物線の形が歪まないようにする
+        const scale = Math.min(plotW / maxX, plotH / maxY);
+        const worldMaxX = plotW / scale;
+        const worldMaxY = plotH / scale;
+
+        const originX = padLeft;
+        const originY = viewHeight - padBottom;
+
+        return {
+          originX,
+          originY,
+          plotW,
+          plotH,
+          scale,
+          worldMaxX,
+          worldMaxY,
+          toCanvasX(wx) {
+            return originX + wx * scale;
+          },
+          toCanvasY(wy) {
+            return originY - wy * scale;
+          }
+        };
+      }
+
+      /* ========================================================================
+         6. 描画関数群
+         ======================================================================== */
+      function drawGridAndAxes(vp) {
+        // 背景の微妙なグラデーション
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, viewHeight);
+        bgGrad.addColorStop(0, "#070e1b");
+        bgGrad.addColorStop(1, "#0b1426");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, viewWidth, viewHeight);
+
+        const stepX = calculateNiceStep(vp.worldMaxX, Math.max(4, Math.floor(vp.plotW / 90)));
+        const stepY = calculateNiceStep(vp.worldMaxY, Math.max(4, Math.floor(vp.plotH / 70)));
+        const step = Math.max(stepX, stepY);
+
+        // サブグリッド
+        ctx.save();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
+        const subStep = step / 2;
+        if (subStep > 0) {
+          for (let x = subStep; x <= vp.worldMaxX; x += subStep) {
+            const cx = vp.toCanvasX(x);
+            ctx.beginPath();
+            ctx.moveTo(cx, vp.toCanvasY(0));
+            ctx.lineTo(cx, vp.toCanvasY(vp.worldMaxY));
+            ctx.stroke();
+          }
+          for (let y = subStep; y <= vp.worldMaxY; y += subStep) {
+            const cy = vp.toCanvasY(y);
+            ctx.beginPath();
+            ctx.moveTo(vp.originX, cy);
+            ctx.lineTo(vp.toCanvasX(vp.worldMaxX), cy);
+            ctx.stroke();
+          }
+        }
+
+        // メイングリッド＋目盛り
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+
+        // X軸目盛り
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        for (let x = 0; x <= vp.worldMaxX; x += step) {
+          const cx = vp.toCanvasX(x);
+          if (x > 0) {
+            ctx.beginPath();
+            ctx.moveTo(cx, vp.originY);
+            ctx.lineTo(cx, vp.toCanvasY(vp.worldMaxY));
+            ctx.stroke();
+          }
+          const label = Number.isInteger(x) ? x.toString() : x.toFixed(1);
+          ctx.fillText(label, cx, vp.originY + 8);
+        }
+
+        // Y軸目盛り
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        for (let y = 0; y <= vp.worldMaxY; y += step) {
+          const cy = vp.toCanvasY(y);
+          if (y > 0) {
+            ctx.beginPath();
+            ctx.moveTo(vp.originX, cy);
+            ctx.lineTo(vp.toCanvasX(vp.worldMaxX), cy);
+            ctx.stroke();
+          }
+          const label = Number.isInteger(y) ? y.toString() : y.toFixed(1);
+          ctx.fillText(label, vp.originX - 8, cy);
+        }
+
+        // 地面（y = 0）の描画
+        ctx.fillStyle = "rgba(30, 41, 59, 0.65)";
+        ctx.fillRect(vp.originX, vp.originY, vp.plotW + 28, viewHeight - vp.originY);
+
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(vp.originX, vp.originY);
+        ctx.lineTo(viewWidth, vp.originY);
+        ctx.stroke();
+
+        // Y軸（x = 0）
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(vp.originX, vp.originY);
+        ctx.lineTo(vp.originX, 12);
+        ctx.stroke();
+
+        // 軸単位ラベル
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "12px sans-serif";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        ctx.fillText("距離 x (m)", viewWidth - 10, viewHeight - 6);
+
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText("高さ y (m)", vp.originX + 8, 8);
+        ctx.restore();
+      }
+
+      function drawLauncher(vp, params) {
+        const x0 = vp.toCanvasX(0);
+        const yGround = vp.toCanvasY(0);
+        const yLaunch = vp.toCanvasY(params.h0);
+
+        ctx.save();
+        // 発射台（h0 > 0 のときに支柱と台を描画）
+        if (params.h0 > 0) {
+          ctx.fillStyle = "rgba(71, 85, 105, 0.55)";
+          ctx.strokeStyle = "#64748b";
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(x0 - 12, yLaunch, 24, yGround - yLaunch);
+          ctx.strokeRect(x0 - 12, yLaunch, 24, yGround - yLaunch);
+
+          // トラス風の斜め線
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x0 - 12, yLaunch);
+          ctx.lineTo(x0 + 12, yGround);
+          ctx.moveTo(x0 + 12, yLaunch);
+          ctx.lineTo(x0 - 12, yGround);
+          ctx.stroke();
+        }
+
+        // 角度の扇形ガイド
+        const rad = (params.angleDeg * Math.PI) / 180;
+        if (params.angleDeg > 0) {
+          ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x0, yLaunch);
+          ctx.arc(x0, yLaunch, 28, -rad, 0, false);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // 砲身（発射角度方向）
+        const barrelLen = 24;
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x0, yLaunch);
+        ctx.lineTo(x0 + Math.cos(rad) * barrelLen, yLaunch - Math.sin(rad) * barrelLen);
+        ctx.stroke();
+
+        // 支点
+        ctx.fillStyle = "#e2e8f0";
+        ctx.beginPath();
+        ctx.arc(x0, yLaunch, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawTrajectoryCurve(vp, params, phys, color, maxT, options = {}) {
+        const { dashed = false, alpha = 1, lineWidth = 2.5 } = options;
+        const steps = 100;
+        const endT = Math.min(maxT, phys.flightTime);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        if (dashed) {
+          ctx.setLineDash([6, 6]);
+        }
+
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const t = (endT * i) / steps;
+          const pos = positionAt(params, phys, t);
+          const cx = vp.toCanvasX(pos.x);
+          const cy = vp.toCanvasY(pos.y);
+          if (i === 0) {
+            ctx.moveTo(cx, cy);
+          } else {
+            ctx.lineTo(cx, cy);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawPeakMarker(vp, phys, color, label) {
+        const px = vp.toCanvasX(phys.xPeak);
+        const py = vp.toCanvasY(phys.hMax);
+
+        ctx.save();
+        // 垂直のガイド点線
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px, vp.originY);
+        ctx.stroke();
+
+        // マーカーひし形
+        ctx.globalAlpha = 1;
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#fbbf24";
+        ctx.strokeStyle = "#0b1120";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(px, py - 6);
+        ctx.lineTo(px + 6, py);
+        ctx.lineTo(px, py + 6);
+        ctx.lineTo(px - 6, py);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // ラベル
+        if (label) {
+          ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+          ctx.fillStyle = "#fde68a";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(label, px, py - 9);
+        }
+        ctx.restore();
+      }
+
+      function drawArrow(x1, y1, x2, y2, color, lineWidth = 2) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy);
+        if (len < 4) return;
+
+        const angle = Math.atan2(dy, dx);
+        const headLen = Math.min(9, Math.max(5, len * 0.25));
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.lineCap = "round";
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawBall(vp, pos, color) {
+        const cx = vp.toCanvasX(pos.x);
+        const cy = vp.toCanvasY(pos.y);
+
+        // 速度ベクトル描画
+        if (state.options.showVectors) {
+          const vScale = 2.0; // px per (m/s)
+          const vxPx = pos.vx * vScale;
+          const vyPx = -pos.vy * vScale; // Canvas座標系では上向きが負
+
+          // 水平成分 vx
+          drawArrow(cx, cy, cx + vxPx, cy, "#38bdf8", 2);
+          // 鉛直成分 vy
+          drawArrow(cx, cy, cx, cy + vyPx, "#fb7185", 2);
+          // 合成速度 v
+          drawArrow(cx, cy, cx + vxPx, cy + vyPx, "#f8fafc", 2.2);
+        }
+
+        // ボール本体の発光効果＋球体
+        ctx.save();
+        const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 18);
+        glow.addColorStop(0, color);
+        glow.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = glow;
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 1;
+        const ballGrad = ctx.createRadialGradient(cx - 2.5, cy - 2.5, 1, cx, cy, 8);
+        ballGrad.addColorStop(0, "#ffffff");
+        ballGrad.addColorStop(0.45, color);
+        ballGrad.addColorStop(1, "#0f172a");
+        ctx.fillStyle = ballGrad;
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawScene() {
+        const vp = computeViewport();
+        drawGridAndAxes(vp);
+
+        // 1. 過去の軌道を薄めに描画
+        for (const trail of state.trails) {
+          drawTrajectoryCurve(vp, trail.params, trail.phys, trail.color, trail.phys.flightTime, {
+            alpha: 0.45,
+            lineWidth: 2
+          });
+          // 着弾点ドット
+          const lx = vp.toCanvasX(trail.phys.range);
+          const ly = vp.originY;
+          ctx.save();
+          ctx.fillStyle = trail.color;
+          ctx.globalAlpha = 0.7;
+          ctx.beginPath();
+          ctx.arc(lx, ly, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 2. 現在のパラメータまたはアクティブな発射の情報
+        const targetParams = state.activeShot ? state.activeShot.params : state.params;
+        const targetPhys = state.activeShot ? state.activeShot.phys : computePhysics(state.params);
+        const currentColor = state.activeShot
+          ? state.activeShot.color
+          : TRAJECTORY_COLORS[(state.nextTrailId - 1) % TRAJECTORY_COLORS.length];
+
+        // 発射台
+        drawLauncher(vp, targetParams);
+
+        // 予測軌道（点線）
+        if (state.options.showPreview) {
+          drawTrajectoryCurve(vp, targetParams, targetPhys, currentColor, targetPhys.flightTime, {
+            dashed: true,
+            alpha: 0.35,
+            lineWidth: 1.8
+          });
+        }
+
+        // 走行中の軌跡（実線）
+        if (state.elapsed > 0) {
+          drawTrajectoryCurve(vp, targetParams, targetPhys, currentColor, state.elapsed, {
+            alpha: 1,
+            lineWidth: 3
+          });
+        }
+
+        // 最高到達点マーカー
+        if (state.options.showPeak && (state.phase === "finished" || state.elapsed >= targetPhys.tPeak)) {
+          drawPeakMarker(vp, targetPhys, currentColor, `最高 ${targetPhys.hMax.toFixed(1)}m`);
+        }
+
+        // ボール現在位置
+        const pos = positionAt(targetParams, targetPhys, state.elapsed);
+        drawBall(vp, pos, currentColor);
+
+        // HUD数値更新
+        hudX.textContent = `${pos.x.toFixed(2)} m`;
+        hudY.textContent = `${pos.y.toFixed(2)} m`;
+        hudVx.textContent = `${pos.vx.toFixed(2)} m/s`;
+        hudVy.textContent = `${pos.vy.toFixed(2)} m/s`;
+        metricElapsed.textContent = pos.t.toFixed(2);
+      }
+
+      /* ========================================================================
+         7. UI更新・履歴リスト
+         ======================================================================== */
+      function updateTelemetry() {
+        const targetParams = state.activeShot ? state.activeShot.params : state.params;
+        const phys = state.activeShot ? state.activeShot.phys : computePhysics(targetParams);
+
+        metricHmax.textContent = phys.hMax.toFixed(2);
+        metricRange.textContent = phys.range.toFixed(2);
+        metricFlightTime.textContent = phys.flightTime.toFixed(2);
+      }
+
+      function updateStatusUI() {
+        statusDot.className = "status-dot";
+        if (state.phase === "running") {
+          statusDot.classList.add("running");
+          statusText.textContent = "計測中";
+          btnLaunch.disabled = true;
+          btnLaunchIcon.textContent = "▶";
+          btnLaunchLabel.textContent = "再生中";
+          btnPause.disabled = false;
+        } else if (state.phase === "paused") {
+          statusDot.classList.add("paused");
+          statusText.textContent = "一時停止";
+          btnLaunch.disabled = false;
+          btnLaunchIcon.textContent = "▶";
+          btnLaunchLabel.textContent = "再開";
+          btnPause.disabled = true;
+        } else if (state.phase === "finished") {
+          statusDot.classList.add("finished");
+          statusText.textContent = "着弾完了";
+          btnLaunch.disabled = false;
+          btnLaunchIcon.textContent = "▶";
+          btnLaunchLabel.textContent = "もう一度発射";
+          btnPause.disabled = true;
+        } else {
+          statusText.textContent = "待機中";
+          btnLaunch.disabled = false;
+          btnLaunchIcon.textContent = "▶";
+          btnLaunchLabel.textContent = "発射";
+          btnPause.disabled = true;
+        }
+      }
+
+      function renderHistoryList() {
+        if (state.trails.length === 0) {
+          historyList.innerHTML = `<div class="history-empty">まだ発射履歴がありません。<br>条件を変えて発射すると軌道を比較できます。</div>`;
+          return;
+        }
+
+        historyList.innerHTML = state.trails
+          .slice()
+          .reverse()
+          .map(
+            (item) => `
+          <div class="history-item">
+            <div class="history-badge" style="background-color: ${item.color};">${item.id}</div>
+            <div class="history-params">
+              θ=${item.params.angleDeg}° / v₀=${item.params.v0}m/s<br>
+              h₀=${item.params.h0}m / g=${item.params.g}m/s²
+            </div>
+            <div class="history-result">
+              R: ${item.phys.range.toFixed(1)}m
+              <small>H: ${item.phys.hMax.toFixed(1)}m / T: ${item.phys.flightTime.toFixed(2)}s</small>
+            </div>
+          </div>
+        `
+          )
+          .join("");
+      }
+
+      /* ========================================================================
+         8. アニメーションループ・操作ハンドラ
+         ======================================================================== */
+      function stopAnimation() {
+        if (state.rafId !== null) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+      }
+
+      function tick(timestamp) {
+        if (state.phase !== "running") return;
+
+        if (!state.lastTimestamp) state.lastTimestamp = timestamp;
+        const dt = Math.min(0.05, (timestamp - state.lastTimestamp) / 1000);
+        state.lastTimestamp = timestamp;
+
+        state.elapsed += dt;
+
+        if (state.elapsed >= state.activeShot.phys.flightTime) {
+          state.elapsed = state.activeShot.phys.flightTime;
+          state.phase = "finished";
+          // 履歴に追加
+          state.trails.push({
+            id: state.activeShot.id,
+            color: state.activeShot.color,
+            params: { ...state.activeShot.params },
+            phys: { ...state.activeShot.phys }
+          });
+          renderHistoryList();
+          updateStatusUI();
+          drawScene();
+          stopAnimation();
+          return;
+        }
+
+        drawScene();
+        state.rafId = requestAnimationFrame(tick);
+      }
+
+      function handleLaunch() {
+        if (state.phase === "paused" && state.activeShot) {
+          state.phase = "running";
+          state.lastTimestamp = 0;
+          updateStatusUI();
+          state.rafId = requestAnimationFrame(tick);
+          return;
+        }
+
+        // 新規発射
+        stopAnimation();
+        const paramsSnapshot = { ...state.params };
+        const phys = computePhysics(paramsSnapshot);
+        const color = TRAJECTORY_COLORS[(state.nextTrailId - 1) % TRAJECTORY_COLORS.length];
+
+        state.activeShot = {
+          id: state.nextTrailId++,
+          color,
+          params: paramsSnapshot,
+          phys
+        };
+        state.elapsed = 0;
+        state.lastTimestamp = 0;
+        state.phase = "running";
+
+        updateTelemetry();
+        updateStatusUI();
+        drawScene();
+        state.rafId = requestAnimationFrame(tick);
+      }
+
+      function handlePause() {
+        if (state.phase !== "running") return;
+        state.phase = "paused";
+        stopAnimation();
+        updateStatusUI();
+      }
+
+      function handleReset() {
+        stopAnimation();
+        state.phase = "idle";
+        state.elapsed = 0;
+        state.activeShot = null;
+        updateTelemetry();
+        updateStatusUI();
+        drawScene();
+      }
+
+      function handleClearTrails() {
+        state.trails = [];
+        state.nextTrailId = 1;
+        renderHistoryList();
+        if (state.phase === "finished") {
+          handleReset();
+        } else {
+          drawScene();
+        }
+      }
+
+      function updatePresetButtons() {
+        const g = state.params.g;
+        presetEarth.classList.toggle("active", Math.abs(g - 9.8) < 0.01);
+        presetMoon.classList.toggle("active", Math.abs(g - 1.62) < 0.01);
+      }
+
+      function bindParamPair(rangeEl, numEl, key, min, max) {
+        function applyValue(raw) {
+          let val = parseFloat(raw);
+          if (Number.isNaN(val)) return;
+          val = Math.min(max, Math.max(min, val));
+          state.params[key] = val;
+          rangeEl.value = val;
+          numEl.value = val;
+          if (key === "g") updatePresetButtons();
+          if (state.phase === "idle" || state.phase === "finished") {
+            state.activeShot = null;
+            state.elapsed = 0;
+            state.phase = "idle";
+            updateStatusUI();
+          }
+          updateTelemetry();
+          drawScene();
+        }
+        rangeEl.addEventListener("input", () => applyValue(rangeEl.value));
+        numEl.addEventListener("input", () => applyValue(numEl.value));
+      }
+
+      bindParamPair(inputAngle, numAngle, "angleDeg", 0, 90);
+      bindParamPair(inputVelocity, numVelocity, "v0", 1, 50);
+      bindParamPair(inputHeight, numHeight, "h0", 0, 30);
+      bindParamPair(inputGravity, numGravity, "g", 1.0, 20.0);
+
+      presetEarth.addEventListener("click", () => {
+        state.params.g = 9.8;
+        inputGravity.value = 9.8;
+        numGravity.value = 9.8;
+        updatePresetButtons();
+        if (state.phase === "idle" || state.phase === "finished") {
+          state.activeShot = null;
+          state.elapsed = 0;
+          state.phase = "idle";
+          updateStatusUI();
+        }
+        updateTelemetry();
+        drawScene();
+      });
+
+      presetMoon.addEventListener("click", () => {
+        state.params.g = 1.62;
+        inputGravity.value = 1.62;
+        numGravity.value = 1.62;
+        updatePresetButtons();
+        if (state.phase === "idle" || state.phase === "finished") {
+          state.activeShot = null;
+          state.elapsed = 0;
+          state.phase = "idle";
+          updateStatusUI();
+        }
+        updateTelemetry();
+        drawScene();
+      });
+
+      toggleVectors.addEventListener("change", () => {
+        state.options.showVectors = toggleVectors.checked;
+        vectorLegend.style.display = state.options.showVectors ? "flex" : "none";
+        drawScene();
+      });
+      togglePreview.addEventListener("change", () => {
+        state.options.showPreview = togglePreview.checked;
+        drawScene();
+      });
+      togglePeak.addEventListener("change", () => {
+        state.options.showPeak = togglePeak.checked;
+        drawScene();
+      });
+
+      btnLaunch.addEventListener("click", handleLaunch);
+      btnPause.addEventListener("click", handlePause);
+      btnReset.addEventListener("click", handleReset);
+      btnClearTrails.addEventListener("click", handleClearTrails);
+      btnClearHistory.addEventListener("click", handleClearTrails);
+
+      // キーボードショートカット（Spaceで発射/一時停止、Rでリセット）
+      window.addEventListener("keydown", (e) => {
+        if (e.target.tagName === "INPUT" && e.target.type === "number") return;
+        if (e.code === "Space") {
+          e.preventDefault();
+          if (state.phase === "running") {
+            handlePause();
+          } else {
+            handleLaunch();
+          }
+        } else if (e.key === "r" || e.key === "R") {
+          handleReset();
+        }
+      });
+
+      window.addEventListener("resize", resizeCanvas);
+
+      // 初期化
+      updateTelemetry();
+      updateStatusUI();
+      resizeCanvas();
+    })();
+  </script>
+</body>
+</html>

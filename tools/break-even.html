@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: 'self'; media-src blob: data: 'self'; connect-src 'none'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>損益分岐点シミュレーター | 高校商業科 授業用</title>
+  <style>
+    /* ==========================================================================
+       ベーススタイル・カラー変数（モダン＆清潔感のあるダッシュボード設計）
+       ========================================================================== */
+    :root {
+      --bg-page: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --text-light: #64748b;
+
+      /* アクセントカラー（意味ごとの色分け） */
+      --color-sales: #2563eb;       /* 売上高：ブルー */
+      --color-sales-bg: #eff6ff;
+      --color-cost: #ea580c;        /* 総費用：オレンジ */
+      --color-cost-bg: #fff7ed;
+      --color-fixed: #64748b;       /* 固定費：スレートグレー */
+      --color-profit: #16a34a;      /* 黒字・利益：グリーン */
+      --color-profit-bg: #f0fdf4;
+      --color-loss: #dc2626;        /* 赤字・損失：レッド */
+      --color-loss-bg: #fef2f2;
+      --color-warn: #d97706;        /* 警告・注意：アンバー */
+      --color-warn-bg: #fffbeb;
+      --color-bep: #7c3aed;         /* 損益分岐点マーカー：パープル */
+
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 6px;
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "BIZ UDPGothic", "Yu Gothic UI", Meiryo, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ==========================================================================
+       レイアウトコンテナ
+       ========================================================================== */
+    .app-wrapper {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ヘッダー */
+    .app-header {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .header-title h1 {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--text-main);
+      letter-spacing: -0.01em;
+    }
+
+    .header-title p {
+      font-size: 0.8rem;
+      color: var(--text-light);
+    }
+
+    .badge-offline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
+    .badge-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--color-profit);
+    }
+
+    /* メイン2カラム（左：操作パネル、右：グラフ＆KPI） */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* 共通カードスタイル */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .card-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* ==========================================================================
+       左側：操作パネル（入力フォーム・スライダー・プリセット）
+       ========================================================================== */
+    .control-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .preset-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .preset-label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--text-light);
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .btn-preset {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      color: var(--text-main);
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+
+    .btn-preset:hover {
+      background: #e2e8f0;
+      border-color: #94a3b8;
+    }
+
+    .btn-preset.active {
+      background: var(--color-sales-bg);
+      border-color: var(--color-sales);
+      color: var(--color-sales);
+    }
+
+    .btn-reset {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: #fff;
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-reset:hover {
+      background: var(--bg-subtle);
+      color: var(--text-main);
+    }
+
+    /* 入力グループ */
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    .input-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .input-label {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot-indicator {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .num-input-wrap {
+      display: flex;
+      align-items: center;
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 2px 8px;
+      transition: border-color 0.15s ease;
+    }
+
+    .num-input-wrap:focus-within {
+      border-color: var(--color-sales);
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    }
+
+    .num-input {
+      width: 82px;
+      border: none;
+      outline: none;
+      font-size: 0.9rem;
+      font-weight: 700;
+      text-align: right;
+      color: var(--text-main);
+      background: transparent;
+      font-variant-numeric: tabular-nums;
+      padding: 4px 2px;
+    }
+
+    .unit-text {
+      font-size: 0.75rem;
+      color: var(--text-light);
+      font-weight: 600;
+      margin-left: 2px;
+    }
+
+    .input-desc {
+      font-size: 0.72rem;
+      color: var(--text-light);
+    }
+
+    /* スライダーカスタマイズ */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #cbd5e1;
+      outline: none;
+      margin: 6px 0 2px;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #2563eb;
+      border: 2px solid #fff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    input[type="range"].slider-cost::-webkit-slider-thumb { background: var(--color-cost); }
+    input[type="range"].slider-fixed::-webkit-slider-thumb { background: var(--color-fixed); }
+    input[type="range"].slider-qty::-webkit-slider-thumb { background: #0f172a; }
+
+    .range-limits {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--text-light);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==========================================================================
+       右側：KPIカード群 & グラフエリア
+       ========================================================================== */
+    .right-column {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* KPIグリッド */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+    }
+
+    @media (max-width: 1280px) {
+      .kpi-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    @media (max-width: 640px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.2s ease;
+    }
+
+    .kpi-card.kpi-sales { border-top-color: var(--color-sales); }
+    .kpi-card.kpi-var { border-top-color: #f59e0b; }
+    .kpi-card.kpi-total { border-top-color: var(--color-cost); }
+    .kpi-card.kpi-profit.is-profit { border-top-color: var(--color-profit); background: var(--color-profit-bg); }
+    .kpi-card.kpi-profit.is-loss { border-top-color: var(--color-loss); background: var(--color-loss-bg); }
+    .kpi-card.kpi-profit.is-even { border-top-color: #64748b; background: var(--bg-subtle); }
+    .kpi-card.kpi-bep { border-top-color: var(--color-bep); }
+
+    .kpi-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .kpi-value {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--text-main);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-profit.is-profit .kpi-value { color: var(--color-profit); }
+    .kpi-profit.is-loss .kpi-value { color: var(--color-loss); }
+
+    .kpi-sub {
+      font-size: 0.7rem;
+      color: var(--text-light);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-pill {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 0.65rem;
+      font-weight: 700;
+    }
+
+    .status-pill.profit { background: #dcfce7; color: #166534; }
+    .status-pill.loss { background: #fee2e2; color: #991b1b; }
+    .status-pill.even { background: #e2e8f0; color: #334155; }
+
+    /* 警告バナー（販売価格 <= 変動費のとき） */
+    .warning-banner {
+      display: none;
+      align-items: flex-start;
+      gap: 12px;
+      background: var(--color-loss-bg);
+      border: 1px solid #fecaca;
+      border-left: 5px solid var(--color-loss);
+      color: #7f1d1d;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .warning-banner.show {
+      display: flex;
+    }
+
+    .warning-icon {
+      font-size: 1.2rem;
+      line-height: 1.2;
+      flex-shrink: 0;
+    }
+
+    /* グラフカード */
+    .chart-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-line {
+      width: 18px;
+      height: 3px;
+      border-radius: 2px;
+    }
+
+    .legend-line.dashed {
+      border-top: 2px dashed var(--color-fixed);
+      background: transparent;
+      height: 0;
+    }
+
+    .legend-box {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+    }
+
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      height: 440px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    @media (max-width: 640px) {
+      .canvas-container {
+        height: 340px;
+      }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ==========================================================================
+       下部：授業用ミニ解説エリア（公式＆リアルタイム代入式）
+       ========================================================================== */
+    .formula-card {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    }
+
+    @media (max-width: 820px) {
+      .formula-card {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .formula-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .formula-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .formula-badge {
+      background: var(--color-sales-bg);
+      color: var(--color-sales);
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .math-expression {
+      background: var(--bg-subtle);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.7;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .math-highlight {
+      color: var(--color-bep);
+    }
+
+    .math-note {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-wrapper">
+    <!-- ヘッダー -->
+    <header class="app-header">
+      <div class="header-title-group">
+        <div class="header-icon">損益</div>
+        <div class="header-title">
+          <h1>損益分岐点シミュレーター</h1>
+          <p>高校商業科 授業用インタラクティブ教材 ― 価格・費用・販売量を変えて利益の動きを学ぼう</p>
+        </div>
+      </div>
+      <div class="badge-offline">
+        <span class="badge-dot"></span>
+        完全オフライン動作（外部通信なし）
+      </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="main-grid">
+      <!-- 左側：操作パネル -->
+      <aside class="card control-panel">
+        <div class="card-title" style="margin-bottom: 0;">
+          <span>条件の入力</span>
+          <button type="button" id="btnReset" class="btn-reset">標準に戻す</button>
+        </div>
+
+        <!-- 授業用プリセット -->
+        <div class="preset-section">
+          <div class="preset-label">授業用プリセット（例題ワンクリック切替）</div>
+          <div class="preset-grid">
+            <button type="button" class="btn-preset active" data-preset="standard">標準ケース</button>
+            <button type="button" class="btn-preset" data-preset="volume">薄利多売モデル</button>
+            <button type="button" class="btn-preset" data-preset="highvalue">高付加価値モデル</button>
+            <button type="button" class="btn-preset" data-preset="deficit">赤字ケース(単価≦変動費)</button>
+          </div>
+        </div>
+
+        <!-- 1. 販売価格 -->
+        <div class="input-group">
+          <div class="input-header">
+            <label for="priceNum" class="input-label">
+              <span class="dot-indicator" style="background: var(--color-sales);"></span>
+              販売価格（1個あたり）
+            </label>
+            <div class="num-input-wrap">
+              <input type="number" id="priceNum" class="num-input" min="100" max="5000" step="10" value="1000">
+              <span class="unit-text">円</span>
+            </div>
+          </div>
+          <input type="range" id="priceRange" min="100" max="5000" step="10" value="1000">
+          <div class="range-limits"><span>100円</span><span>5,000円</span></div>
+          <div class="input-desc">商品1個をお客さんに売る値段です。</div>
+        </div>
+
+        <!-- 2. 1個あたりの変動費 -->
+        <div class="input-group">
+          <div class="input-header">
+            <label for="varCostNum" class="input-label">
+              <span class="dot-indicator" style="background: var(--color-cost);"></span>
+              変動費（1個あたり）
+            </label>
+            <div class="num-input-wrap">
+              <input type="number" id="varCostNum" class="num-input" min="0" max="4000" step="10" value="600">
+              <span class="unit-text">円</span>
+            </div>
+          </div>
+          <input type="range" id="varCostRange" class="slider-cost" min="0" max="4000" step="10" value="600">
+          <div class="range-limits"><span>0円</span><span>4,000円</span></div>
+          <div class="input-desc">材料費や仕入原価など、1個売るたびにかかる費用です。</div>
+        </div>
+
+        <!-- 3. 固定費 -->
+        <div class="input-group">
+          <div class="input-header">
+            <label for="fixedCostNum" class="input-label">
+              <span class="dot-indicator" style="background: var(--color-fixed);"></span>
+              固定費（合計）
+            </label>
+            <div class="num-input-wrap">
+              <input type="number" id="fixedCostNum" class="num-input" min="0" max="2000000" step="10000" value="400000">
+              <span class="unit-text">円</span>
+            </div>
+          </div>
+          <input type="range" id="fixedCostRange" class="slider-fixed" min="0" max="2000000" step="10000" value="400000">
+          <div class="range-limits"><span>0円</span><span>2,000,000円</span></div>
+          <div class="input-desc">家賃や正社員の給料など、売れても売れなくてもかかる費用です。</div>
+        </div>
+
+        <!-- 4. 販売個数 -->
+        <div class="input-group">
+          <div class="input-header">
+            <label for="qtyNum" class="input-label">
+              <span class="dot-indicator" style="background: #0f172a;"></span>
+              現在の販売個数
+            </label>
+            <div class="num-input-wrap">
+              <input type="number" id="qtyNum" class="num-input" min="0" max="3000" step="10" value="1200">
+              <span class="unit-text">個</span>
+            </div>
+          </div>
+          <input type="range" id="qtyRange" class="slider-qty" min="0" max="3000" step="10" value="1200">
+          <div class="range-limits"><span>0個</span><span>3,000個</span></div>
+          <div class="input-desc">実際に販売する（した）商品の数量です。</div>
+        </div>
+      </aside>
+
+      <!-- 右側：KPIカード & グラフ -->
+      <section class="right-column">
+        <!-- KPIカード群 -->
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-sales">
+            <div class="kpi-label">売上高</div>
+            <div class="kpi-value" id="kpiSales">1,200,000円</div>
+            <div class="kpi-sub" id="kpiSalesSub">1,000円 × 1,200個</div>
+          </div>
+
+          <div class="kpi-card kpi-var">
+            <div class="kpi-label">変動費合計</div>
+            <div class="kpi-value" id="kpiVarTotal">720,000円</div>
+            <div class="kpi-sub" id="kpiVarTotalSub">600円 × 1,200個</div>
+          </div>
+
+          <div class="kpi-card kpi-total">
+            <div class="kpi-label">総費用</div>
+            <div class="kpi-value" id="kpiTotalCost">1,120,000円</div>
+            <div class="kpi-sub" id="kpiTotalCostSub">固定費 ＋ 変動費合計</div>
+          </div>
+
+          <div class="kpi-card kpi-profit is-profit" id="kpiProfitCard">
+            <div class="kpi-label">
+              <span>営業利益</span>
+              <span class="status-pill profit" id="profitBadge">黒字</span>
+            </div>
+            <div class="kpi-value" id="kpiProfit">+80,000円</div>
+            <div class="kpi-sub">売上高 － 総費用</div>
+          </div>
+
+          <div class="kpi-card kpi-bep">
+            <div class="kpi-label">損益分岐点</div>
+            <div class="kpi-value" id="kpiBepQty">1,000個</div>
+            <div class="kpi-sub" id="kpiBepSales">売上高: 1,000,000円</div>
+          </div>
+        </div>
+
+        <!-- 警告バナー（販売価格 <= 変動費のとき表示） -->
+        <div id="warningBanner" class="warning-banner" role="alert">
+          <div class="warning-icon">⚠️</div>
+          <div>
+            <div id="warningTitle">販売価格が変動費以下のため、通常の正の損益分岐点は存在しません</div>
+            <div id="warningDetail" style="font-weight: 400; font-size: 0.82rem; margin-top: 2px;">
+              1個売るたびに赤字が拡大するため、販売量を増やしても黒字になりません。価格を上げるか、変動費を下げる必要があります。
+            </div>
+          </div>
+        </div>
+
+        <!-- グラフエリア -->
+        <div class="card chart-card">
+          <div class="chart-header">
+            <div class="card-title" style="margin-bottom: 0;">損益分岐点グラフ（CVP分析）</div>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-line" style="background: var(--color-sales);"></span>売上高</span>
+              <span class="legend-item"><span class="legend-line" style="background: var(--color-cost);"></span>総費用</span>
+              <span class="legend-item"><span class="legend-line dashed"></span>固定費</span>
+              <span class="legend-item"><span class="legend-box" style="background: rgba(22, 163, 74, 0.22); border: 1px solid rgba(22, 163, 74, 0.5);"></span>黒字領域</span>
+              <span class="legend-item"><span class="legend-box" style="background: rgba(220, 38, 38, 0.18); border: 1px solid rgba(220, 38, 38, 0.45);"></span>赤字領域</span>
+            </div>
+          </div>
+
+          <div class="canvas-container" id="canvasContainer">
+            <canvas id="bepCanvas"></canvas>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 下部：授業用ミニ解説エリア -->
+    <section class="card formula-card">
+      <div class="formula-box">
+        <div class="formula-title">
+          <span class="formula-badge">公式</span>
+          損益分岐点（販売量）の計算
+        </div>
+        <div class="math-expression" id="formulaBepText">
+          損益分岐点販売量 ＝ 固定費 ÷ (販売価格 － 1個あたり変動費)<br>
+          ＝ 400,000円 ÷ (1,000円 － 600円) ＝ <span class="math-highlight">1,000個</span>
+        </div>
+        <div class="math-note">
+          ※分母の「<strong>販売価格 － 1個あたり変動費</strong>」を<strong>限界利益（1個あたり）</strong>と呼びます。
+          現在：<strong id="unitMarginText">400円／個</strong>（限界利益率：<strong id="marginRateText">40.0%</strong>）
+        </div>
+      </div>
+
+      <div class="formula-box">
+        <div class="formula-title">
+          <span class="formula-badge" style="background: var(--color-profit-bg); color: var(--color-profit);">確認</span>
+          現在の販売個数での損益チェック
+        </div>
+        <div class="math-expression" id="formulaCurrentText">
+          営業利益 ＝ 売上高 － 総費用（固定費 ＋ 変動費合計）<br>
+          ＝ 1,200,000円 － (400,000円 ＋ 720,000円) ＝ <span style="color: var(--color-profit);">+80,000円（黒字）</span>
+        </div>
+        <div class="math-note" id="adviceText">
+          損益分岐点（1,000個）より <strong>200個</strong> 多く売れているため、黒字になっています。
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ========================================================================
+      // 1. 状態管理・プリセット定義
+      // ========================================================================
+      const PRESETS = {
+        standard: {
+          price: 1000,
+          varCost: 600,
+          fixedCost: 400000,
+          qty: 1200
+        },
+        volume: {
+          price: 500,
+          varCost: 350,
+          fixedCost: 300000,
+          qty: 2400
+        },
+        highvalue: {
+          price: 3000,
+          varCost: 1000,
+          fixedCost: 800000,
+          qty: 600
+        },
+        deficit: {
+          price: 800,
+          varCost: 900,
+          fixedCost: 400000,
+          qty: 1000
+        }
+      };
+
+      const state = { ...PRESETS.standard };
+
+      // 数値フォーマット用ヘルパー
+      const fmtNum = (n) => Math.round(n).toLocaleString('ja-JP');
+      const fmtYen = (n) => `${fmtNum(n)}円`;
+      const fmtSignedYen = (n) => {
+        const rounded = Math.round(n);
+        if (rounded > 0) return `+${rounded.toLocaleString('ja-JP')}円`;
+        return `${rounded.toLocaleString('ja-JP')}円`;
+      };
+
+      // ========================================================================
+      // 2. DOM要素の取得
+      // ========================================================================
+      const el = {
+        priceNum: document.getElementById('priceNum'),
+        priceRange: document.getElementById('priceRange'),
+        varCostNum: document.getElementById('varCostNum'),
+        varCostRange: document.getElementById('varCostRange'),
+        fixedCostNum: document.getElementById('fixedCostNum'),
+        fixedCostRange: document.getElementById('fixedCostRange'),
+        qtyNum: document.getElementById('qtyNum'),
+        qtyRange: document.getElementById('qtyRange'),
+        btnReset: document.getElementById('btnReset'),
+        presetButtons: document.querySelectorAll('.btn-preset'),
+
+        kpiSales: document.getElementById('kpiSales'),
+        kpiSalesSub: document.getElementById('kpiSalesSub'),
+        kpiVarTotal: document.getElementById('kpiVarTotal'),
+        kpiVarTotalSub: document.getElementById('kpiVarTotalSub'),
+        kpiTotalCost: document.getElementById('kpiTotalCost'),
+        kpiTotalCostSub: document.getElementById('kpiTotalCostSub'),
+        kpiProfitCard: document.getElementById('kpiProfitCard'),
+        kpiProfit: document.getElementById('kpiProfit'),
+        profitBadge: document.getElementById('profitBadge'),
+        kpiBepQty: document.getElementById('kpiBepQty'),
+        kpiBepSales: document.getElementById('kpiBepSales'),
+
+        warningBanner: document.getElementById('warningBanner'),
+        warningTitle: document.getElementById('warningTitle'),
+        warningDetail: document.getElementById('warningDetail'),
+
+        formulaBepText: document.getElementById('formulaBepText'),
+        unitMarginText: document.getElementById('unitMarginText'),
+        marginRateText: document.getElementById('marginRateText'),
+        formulaCurrentText: document.getElementById('formulaCurrentText'),
+        adviceText: document.getElementById('adviceText'),
+
+        canvasContainer: document.getElementById('canvasContainer'),
+        canvas: document.getElementById('bepCanvas')
+      };
+
+      const ctx = el.canvas.getContext('2d');
+
+      // ========================================================================
+      // 3. 入力の双方向同期（スライダー ⇔ 数値入力）
+      // ========================================================================
+      function clamp(value, min, max) {
+        if (Number.isNaN(value)) return min;
+        return Math.min(Math.max(value, min), max);
+      }
+
+      function bindPair(numInput, rangeInput, stateKey) {
+        const min = Number(rangeInput.min);
+        const max = Number(rangeInput.max);
+
+        rangeInput.addEventListener('input', () => {
+          const val = Number(rangeInput.value);
+          state[stateKey] = val;
+          numInput.value = val;
+          clearActivePreset();
+          updateAll();
+        });
+
+        numInput.addEventListener('input', () => {
+          if (numInput.value === '') return;
+          const val = clamp(Number(numInput.value), min, max);
+          state[stateKey] = val;
+          rangeInput.value = val;
+          clearActivePreset();
+          updateAll();
+        });
+
+        numInput.addEventListener('blur', () => {
+          const val = clamp(Number(numInput.value), min, max);
+          state[stateKey] = val;
+          numInput.value = val;
+          rangeInput.value = val;
+          updateAll();
+        });
+      }
+
+      function clearActivePreset() {
+        el.presetButtons.forEach((btn) => btn.classList.remove('active'));
+      }
+
+      function applyPreset(presetKey) {
+        const p = PRESETS[presetKey];
+        if (!p) return;
+        state.price = p.price;
+        state.varCost = p.varCost;
+        state.fixedCost = p.fixedCost;
+        state.qty = p.qty;
+
+        el.priceNum.value = el.priceRange.value = p.price;
+        el.varCostNum.value = el.varCostRange.value = p.varCost;
+        el.fixedCostNum.value = el.fixedCostRange.value = p.fixedCost;
+        el.qtyNum.value = el.qtyRange.value = p.qty;
+
+        clearActivePreset();
+        el.presetButtons.forEach((btn) => {
+          if (btn.dataset.preset === presetKey) btn.classList.add('active');
+        });
+        updateAll();
+      }
+
+      bindPair(el.priceNum, el.priceRange, 'price');
+      bindPair(el.varCostNum, el.varCostRange, 'varCost');
+      bindPair(el.fixedCostNum, el.fixedCostRange, 'fixedCost');
+      bindPair(el.qtyNum, el.qtyRange, 'qty');
+
+      el.btnReset.addEventListener('click', () => applyPreset('standard'));
+      el.presetButtons.forEach((btn) => {
+        btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+      });
+
+      // ========================================================================
+      // 4. 計算ロジック & UI更新
+      // ========================================================================
+      function calculateMetrics() {
+        const { price, varCost, fixedCost, qty } = state;
+        const sales = price * qty;
+        const varTotal = varCost * qty;
+        const totalCost = fixedCost + varTotal;
+        const profit = sales - totalCost;
+        const unitMargin = price - varCost; // 1個あたりの限界利益
+        const marginRate = price > 0 ? (unitMargin / price) * 100 : 0;
+
+        // 損益分岐点が存在する条件：販売価格 > 1個あたり変動費
+        const hasValidBep = unitMargin > 0;
+        const bepQty = hasValidBep ? fixedCost / unitMargin : null;
+        const bepSales = hasValidBep ? bepQty * price : null;
+
+        return {
+          sales,
+          varTotal,
+          totalCost,
+          profit,
+          unitMargin,
+          marginRate,
+          hasValidBep,
+          bepQty,
+          bepSales
+        };
+      }
+
+      function updateAll() {
+        const m = calculateMetrics();
+        const { price, varCost, fixedCost, qty } = state;
+
+        // --- KPIカード更新 ---
+        el.kpiSales.textContent = fmtYen(m.sales);
+        el.kpiSalesSub.textContent = `${fmtNum(price)}円 × ${fmtNum(qty)}個`;
+
+        el.kpiVarTotal.textContent = fmtYen(m.varTotal);
+        el.kpiVarTotalSub.textContent = `${fmtNum(varCost)}円 × ${fmtNum(qty)}個`;
+
+        el.kpiTotalCost.textContent = fmtYen(m.totalCost);
+        el.kpiTotalCostSub.textContent = `固定費${fmtNum(fixedCost)}円 ＋ 変動費`;
+
+        el.kpiProfit.textContent = fmtSignedYen(m.profit);
+        el.kpiProfitCard.classList.remove('is-profit', 'is-loss', 'is-even');
+        el.profitBadge.classList.remove('profit', 'loss', 'even');
+
+        if (m.profit > 0) {
+          el.kpiProfitCard.classList.add('is-profit');
+          el.profitBadge.classList.add('profit');
+          el.profitBadge.textContent = '黒字';
+        } else if (m.profit < 0) {
+          el.kpiProfitCard.classList.add('is-loss');
+          el.profitBadge.classList.add('loss');
+          el.profitBadge.textContent = '赤字';
+        } else {
+          el.kpiProfitCard.classList.add('is-even');
+          el.profitBadge.classList.add('even');
+          el.profitBadge.textContent = '収支トントン';
+        }
+
+        if (m.hasValidBep) {
+          el.kpiBepQty.textContent = `${fmtNum(Math.ceil(m.bepQty))}個`;
+          el.kpiBepQty.style.color = 'var(--color-bep)';
+          el.kpiBepSales.textContent = `売上高: ${fmtYen(m.bepSales)}`;
+          el.warningBanner.classList.remove('show');
+        } else {
+          el.kpiBepQty.textContent = '存在しません';
+          el.kpiBepQty.style.color = 'var(--color-loss)';
+          el.kpiBepSales.textContent = '販売価格 ≦ 変動費';
+          el.warningBanner.classList.add('show');
+
+          if (m.unitMargin === 0) {
+            el.warningTitle.textContent = '販売価格と変動費が同じため、通常の正の損益分岐点は存在しません';
+            el.warningDetail.textContent = '1個売っても利益（限界利益）が0円のため、固定費を回収できません。価格を上げるか、変動費を下げる必要があります。';
+          } else {
+            el.warningTitle.textContent = '販売価格が変動費を下回っているため、通常の正の損益分岐点は存在しません';
+            el.warningDetail.textContent = `1個売るたびに ${fmtYen(Math.abs(m.unitMargin))} の赤字が増えるため、売れば売るほど赤字が拡大します。`;
+          }
+        }
+
+        // --- 授業用ミニ解説（公式＆計算式）更新 ---
+        el.unitMarginText.textContent = `${fmtNum(m.unitMargin)}円／個`;
+        el.marginRateText.textContent = `${m.marginRate.toFixed(1)}%`;
+
+        if (m.hasValidBep) {
+          const bepQtyExact = Number.isInteger(m.bepQty) ? fmtNum(m.bepQty) : m.bepQty.toFixed(1);
+          el.formulaBepText.innerHTML =
+            `損益分岐点販売量 ＝ 固定費 ÷ (販売価格 － 1個あたり変動費)<br>` +
+            `＝ ${fmtNum(fixedCost)}円 ÷ (${fmtNum(price)}円 － ${fmtNum(varCost)}円) ＝ ` +
+            `<span class="math-highlight">${bepQtyExact}個</span>（売上高：${fmtYen(m.bepSales)}）`;
+        } else {
+          el.formulaBepText.innerHTML =
+            `損益分岐点販売量 ＝ 固定費 ÷ (販売価格 － 1個あたり変動費)<br>` +
+            `＝ ${fmtNum(fixedCost)}円 ÷ (<span style="color: var(--color-loss);">${fmtNum(m.unitMargin)}円</span>) ＝ ` +
+            `<span style="color: var(--color-loss);">正の損益分岐点なし</span>`;
+        }
+
+        const statusColor = m.profit > 0 ? 'var(--color-profit)' : m.profit < 0 ? 'var(--color-loss)' : 'var(--text-muted)';
+        const statusLabel = m.profit > 0 ? '黒字' : m.profit < 0 ? '赤字' : '収支トントン';
+        el.formulaCurrentText.innerHTML =
+          `営業利益 ＝ 売上高 － 総費用（固定費 ＋ 変動費合計）<br>` +
+          `＝ ${fmtNum(m.sales)}円 － (${fmtNum(fixedCost)}円 ＋ ${fmtNum(m.varTotal)}円) ＝ ` +
+          `<span style="color: ${statusColor};">${fmtSignedYen(m.profit)}（${statusLabel}）</span>`;
+
+        if (!m.hasValidBep) {
+          el.adviceText.innerHTML = `まずは「販売価格」を <strong>${fmtYen(varCost + 1)}以上</strong> に上げるか、「変動費」を <strong>${fmtYen(Math.max(0, price - 1))}以下</strong> に下げてみよう！`;
+        } else if (m.profit > 0) {
+          el.adviceText.innerHTML = `損益分岐点（${fmtNum(Math.ceil(m.bepQty))}個）をクリア！さらに <strong>${fmtNum(qty - Math.round(m.bepQty))}個</strong> 多く売れているため黒字です。`;
+        } else if (m.profit < 0) {
+          el.adviceText.innerHTML = `黒字にするには、あと <strong>${fmtNum(Math.ceil(m.bepQty - qty))}個</strong> 多く販売する必要があります。`;
+        } else {
+          el.adviceText.innerHTML = `ちょうど<strong>損益分岐点</strong>の上にあります！あと1個売れると黒字になります。`;
+        }
+
+        // --- グラフ再描画 ---
+        drawChart(m);
+      }
+
+      // ========================================================================
+      // 5. HTML5 Canvas APIによる高解像度グラフ描画（Retina対応）
+      // ========================================================================
+      function niceMax(value) {
+        if (value <= 0) return 1000;
+        const exp = Math.floor(Math.log10(value));
+        const base = Math.pow(10, exp);
+        const fraction = value / base;
+        let niceFraction;
+        if (fraction <= 1) niceFraction = 1;
+        else if (fraction <= 1.5) niceFraction = 1.5;
+        else if (fraction <= 2) niceFraction = 2;
+        else if (fraction <= 2.5) niceFraction = 2.5;
+        else if (fraction <= 3) niceFraction = 3;
+        else if (fraction <= 4) niceFraction = 4;
+        else if (fraction <= 5) niceFraction = 5;
+        else if (fraction <= 7.5) niceFraction = 7.5;
+        else niceFraction = 10;
+        return niceFraction * base;
+      }
+
+      function formatAxisYen(val) {
+        if (val >= 10000) {
+          const man = val / 10000;
+          return `${Number.isInteger(man) ? man : man.toFixed(1)}万`;
+        }
+        return val.toLocaleString('ja-JP');
+      }
+
+      function drawChart(m) {
+        const rect = el.canvasContainer.getBoundingClientRect();
+        const width = rect.width;
+        const height = rect.height;
+        if (width === 0 || height === 0) return;
+
+        // Retina / 高DPIディスプレイ対応
+        const dpr = window.devicePixelRatio || 1;
+        el.canvas.width = Math.round(width * dpr);
+        el.canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // クリア
+        ctx.clearRect(0, 0, width, height);
+
+        const { price, varCost, fixedCost, qty } = state;
+
+        // 余白（軸ラベルが切れないよう十分に確保）
+        const pad = { top: 34, right: 32, bottom: 52, left: 76 };
+        const plotW = width - pad.left - pad.right;
+        const plotH = height - pad.top - pad.bottom;
+
+        // 動的スケール決定
+        let rawMaxX = Math.max(qty * 1.25, 1000);
+        if (m.hasValidBep && m.bepQty > 0) {
+          rawMaxX = Math.max(rawMaxX, m.bepQty * 1.6);
+        }
+        const maxX = niceMax(rawMaxX);
+
+        const salesAtMaxX = price * maxX;
+        const costAtMaxX = fixedCost + varCost * maxX;
+        const rawMaxY = Math.max(salesAtMaxX, costAtMaxX, fixedCost * 1.3, 500000);
+        const maxY = niceMax(rawMaxY);
+
+        // 座標変換関数
+        const toX = (q) => pad.left + (q / maxX) * plotW;
+        const toY = (yen) => pad.top + plotH - (yen / maxY) * plotH;
+
+        // --- グリッド線・軸目盛 ---
+        const xTicks = 5;
+        const yTicks = 5;
+        ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Yu Gothic UI", Meiryo, sans-serif';
+
+        // 横グリッド（金額）
+        for (let i = 0; i <= yTicks; i++) {
+          const val = (maxY / yTicks) * i;
+          const y = toY(val);
+          ctx.beginPath();
+          ctx.moveTo(pad.left, y);
+          ctx.lineTo(pad.left + plotW, y);
+          ctx.strokeStyle = i === 0 ? '#64748b' : '#e2e8f0';
+          ctx.lineWidth = i === 0 ? 1.5 : 1;
+          ctx.stroke();
+
+          ctx.fillStyle = '#475569';
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(i === 0 ? '0' : `${formatAxisYen(val)}円`, pad.left - 10, y);
+        }
+
+        // 縦グリッド（販売個数）
+        for (let i = 0; i <= xTicks; i++) {
+          const val = (maxX / xTicks) * i;
+          const x = toX(val);
+          ctx.beginPath();
+          ctx.moveTo(x, pad.top);
+          ctx.lineTo(x, pad.top + plotH);
+          ctx.strokeStyle = i === 0 ? '#64748b' : '#e2e8f0';
+          ctx.lineWidth = i === 0 ? 1.5 : 1;
+          ctx.stroke();
+
+          ctx.fillStyle = '#475569';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`${fmtNum(val)}`, x, pad.top + plotH + 8);
+        }
+
+        // 軸タイトル
+        ctx.fillStyle = '#334155';
+        ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Yu Gothic UI", Meiryo, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('販売個数（個）', pad.left + plotW / 2, height - 16);
+
+        ctx.save();
+        ctx.translate(18, pad.top + plotH / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = 'center';
+        ctx.fillText('金額（円）', 0, 0);
+        ctx.restore();
+
+        // --- 領域塗りつぶし（クリッピング） ---
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(pad.left, pad.top, plotW, plotH);
+        ctx.clip();
+
+        if (m.hasValidBep && m.bepQty <= maxX) {
+          const bepX = toX(m.bepQty);
+          const bepY = toY(m.bepSales);
+
+          // 赤字領域（左側：総費用 > 売上高）
+          ctx.beginPath();
+          ctx.moveTo(toX(0), toY(0));
+          ctx.lineTo(toX(0), toY(fixedCost));
+          ctx.lineTo(bepX, bepY);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(220, 38, 38, 0.14)';
+          ctx.fill();
+
+          // 黒字領域（右側：売上高 > 総費用）
+          ctx.beginPath();
+          ctx.moveTo(bepX, bepY);
+          ctx.lineTo(toX(maxX), toY(salesAtMaxX));
+          ctx.lineTo(toX(maxX), toY(costAtMaxX));
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(22, 163, 74, 0.16)';
+          ctx.fill();
+        } else {
+          // 損益分岐点が存在しない場合（全面赤字領域）
+          ctx.beginPath();
+          ctx.moveTo(toX(0), toY(0));
+          ctx.lineTo(toX(0), toY(fixedCost));
+          ctx.lineTo(toX(maxX), toY(costAtMaxX));
+          ctx.lineTo(toX(maxX), toY(salesAtMaxX));
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(220, 38, 38, 0.14)';
+          ctx.fill();
+        }
+
+        // --- 固定費の水平破線 ---
+        const fixedY = toY(fixedCost);
+        ctx.beginPath();
+        ctx.setLineDash([6, 5]);
+        ctx.moveTo(pad.left, fixedY);
+        ctx.lineTo(pad.left + plotW, fixedY);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // --- 総費用の直線 ---
+        ctx.beginPath();
+        ctx.moveTo(toX(0), toY(fixedCost));
+        ctx.lineTo(toX(maxX), toY(costAtMaxX));
+        ctx.strokeStyle = '#ea580c';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // --- 売上高の直線 ---
+        ctx.beginPath();
+        ctx.moveTo(toX(0), toY(0));
+        ctx.lineTo(toX(maxX), toY(salesAtMaxX));
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // --- 現在の販売個数の縦破線 ---
+        const curX = toX(qty);
+        const curSalesY = toY(m.sales);
+        const curCostY = toY(m.totalCost);
+
+        ctx.beginPath();
+        ctx.setLineDash([5, 4]);
+        ctx.moveTo(curX, pad.top);
+        ctx.lineTo(curX, pad.top + plotH);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 現在の売上・総費用の点
+        drawCircle(curX, curSalesY, 6, '#2563eb', '#fff', 2.5);
+        drawCircle(curX, curCostY, 6, '#ea580c', '#fff', 2.5);
+
+        ctx.restore(); // クリッピング解除
+
+        // --- 損益分岐点マーカー & ラベル ---
+        if (m.hasValidBep && m.bepQty <= maxX) {
+          const bepX = toX(m.bepQty);
+          const bepY = toY(m.bepSales);
+
+          // 補助線（交点から軸へ）
+          ctx.beginPath();
+          ctx.setLineDash([3, 3]);
+          ctx.moveTo(bepX, bepY);
+          ctx.lineTo(bepX, pad.top + plotH);
+          ctx.moveTo(bepX, bepY);
+          ctx.lineTo(pad.left, bepY);
+          ctx.strokeStyle = 'rgba(124, 58, 237, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // マーカー
+          drawCircle(bepX, bepY, 8, '#7c3aed', '#fff', 3);
+
+          // ラベルボックス
+          const labelText = `損益分岐点：${fmtNum(Math.ceil(m.bepQty))}個 / ${fmtYen(m.bepSales)}`;
+          ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Yu Gothic UI", Meiryo, sans-serif';
+          const tw = ctx.measureText(labelText).width;
+          const bw = tw + 18;
+          const bh = 28;
+          let bx = bepX - bw / 2;
+          let by = bepY - bh - 14;
+
+          // 画面端からはみ出ないよう調整
+          if (bx < pad.left + 4) bx = pad.left + 4;
+          if (bx + bw > pad.left + plotW - 4) bx = pad.left + plotW - bw - 4;
+          if (by < pad.top + 4) by = bepY + 14;
+
+          ctx.fillStyle = '#5b21b6';
+          roundRect(ctx, bx, by, bw, bh, 6);
+          ctx.fill();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(labelText, bx + bw / 2, by + bh / 2);
+        }
+
+        // 固定費ラベル（左端）
+        if (fixedCost > 0) {
+          ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Yu Gothic UI", Meiryo, sans-serif';
+          ctx.fillStyle = '#475569';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(`固定費 ${fmtYen(fixedCost)}`, pad.left + 8, Math.max(pad.top + 14, fixedY - 5));
+        }
+
+        // 現在の販売個数バッジ（下部）
+        const curBadgeText = `現在: ${fmtNum(qty)}個`;
+        ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Yu Gothic UI", Meiryo, sans-serif';
+        const cw = ctx.measureText(curBadgeText).width + 12;
+        let cx = curX - cw / 2;
+        if (cx < pad.left) cx = pad.left;
+        if (cx + cw > pad.left + plotW) cx = pad.left + plotW - cw;
+        ctx.fillStyle = '#0f172a';
+        roundRect(ctx, cx, pad.top + 4, cw, 20, 4);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(curBadgeText, cx + cw / 2, pad.top + 14);
+      }
+
+      function drawCircle(x, y, r, fill, stroke, lineWidth) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.lineWidth = lineWidth;
+        ctx.strokeStyle = stroke;
+        ctx.stroke();
+      }
+
+      function roundRect(c, x, y, w, h, r) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.lineTo(x + w - r, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + r);
+        c.lineTo(x + w, y + h - r);
+        c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        c.lineTo(x + r, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - r);
+        c.lineTo(x, y + r);
+        c.quadraticCurveTo(x, y, x + r, y);
+        c.closePath();
+      }
+
+      // リサイズ追従
+      window.addEventListener('resize', () => {
+        drawChart(calculateMetrics());
+      });
+
+      // 初期描画
+      updateAll();
+    })();
+  </script>
+</body>
+</html>
