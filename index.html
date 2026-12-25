@@ -8,6 +8,16 @@
   <meta name="theme-color" content="#182f46">
   <title>生成AI研修 | サポートページ</title>
   <link rel="stylesheet" href="./style.css?v=2">
+  <style>
+    .nav-link.survey-link{align-self:center;min-height:44px;padding:10px 15px;background:#197f8c;color:#fff;border-radius:8px}
+    .nav-link.survey-link:hover{background:#126b74;color:#fff}
+    .survey-link .nav-icon{color:#d9f1f1}
+    @media(max-width:1260px){.head-inner .header-end{display:none}}
+    @media(max-width:760px){
+      .main-nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+      .nav-link.survey-link{align-self:stretch;margin:4px 4px 4px 0;min-height:37px;padding:6px 3px;gap:4px;border-radius:6px}
+    }
+  </style>
   <script src="./data.js" defer></script>
   <script src="./app.js?v=2" defer></script>
 </head>
@@ -22,6 +32,7 @@
         <a href="#slides/1" id="nav-slides" class="nav-link"><span class="nav-icon" aria-hidden="true">▤</span>スライド</a>
         <a href="#tools/seating" id="nav-tools" class="nav-link"><span class="nav-icon" aria-hidden="true">▦</span>体験ツール</a>
         <a href="#prompts/s5-1" id="nav-prompts" class="nav-link"><span class="nav-icon" aria-hidden="true">▧</span>演習プロンプト</a>
+        <a href="https://forms.cloud.microsoft/r/phucmaBexM" class="nav-link survey-link" target="_blank" rel="noopener noreferrer"><span class="nav-icon" aria-hidden="true">✓</span>アンケート <span aria-hidden="true">↗</span></a>
       </nav>
       <div class="header-end">東京DXカレッジ</div>
     </div>
